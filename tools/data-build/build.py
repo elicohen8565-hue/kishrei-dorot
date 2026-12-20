@@ -250,6 +250,40 @@ for t, a, b, src, quote, flag, note in ACH:
     ref = ((ACH_ORDER[src], 0, i, 0), bid, AV.place(src, i), '#' + str(i), note or None)
     edge(t, ach_pid(a), ach_pid(b), flag, [ref]); ach_n += 1
 print('later generations:', ach_n, 'relations')
+# 9. התנ"ך, פסוק אחר פסוק (tan_full): כל קשר נבדק מול לשון הפסוק
+from tan_full import R as TFULL, FEM as TFEM
+from tv import verse as tverse
+OTZ_TAN = {'ישעיה': 'ישעיהו', 'ירמיה': 'ירמיהו'}
+WOMEN |= TFEM
+tn = 0
+for t, a, b, bk, c, v, words, note in TFULL:
+    s_ = tverse(bk, c, v)
+    assert all(w in s_ for w in words), ('tanach words', t, a, b, bk, c, v, words)
+    bk2 = OTZ_TAN.get(bk, bk)
+    bid = book_id('תנ"ך', bk2, bk2)
+    ref = ((1, TNI.get(bk2, 99), c, v), bid, f'{gem(c)}, {gem(v)}', f'{gem(c)}:{gem(v)}', note or None)
+    INV = {'זבולון': 'זבלון', 'עובד': 'עבד'}
+    edge(t, person('T', INV.get(a, a), 'תנ"ך'), person('T', INV.get(b, b), 'תנ"ך'), 'x', [ref]); tn += 1
+print('tanach verse by verse:', tn, 'relations')
+# אחים: בני אותו הורה בתנ"ך. המקור הוא הפסוקים שמהם ידוע ההורה של כל אחד.
+kids_of = collections.defaultdict(dict)
+for k, e in E.items():
+    if e['t'] == 'parent' and e['a'][0] == 'T' and e['b'][0] == 'T' and 'x' in e['f']:
+        kids_of[e['a']][e['b']] = e
+sib_n = 0
+for par, ch in kids_of.items():
+    L = sorted(ch)
+    for i in range(len(L)):
+        for j in range(i + 1, len(L)):
+            x, y = L[i], L[j]
+            if ('sibling', x, y) in E or ('sibling', y, x) in E:
+                continue
+            r1 = sorted(ch[x]['r'].values(), key=lambda r: r[0])[0]
+            r2 = sorted(ch[y]['r'].values(), key=lambda r: r[0])[0]
+            nt = 'שניהם ' + ('ילדי ' if True else '') + P[par]['n']
+            refs = [tuple(list(r1[:4]) + [nt]), tuple(list(r2[:4]) + [nt])]
+            edge('sibling', x, y, 'x', refs); sib_n += 1
+print('derived siblings:', sib_n)
 # ---------- eras ----------
 TANNA_HINT = set()
 for t, a, b, kind, loc, words in CHAIN:

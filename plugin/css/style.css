@@ -371,3 +371,28 @@ button { font-family: var(--font-ui); }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+/* עריכת האילן */
+.dlg-edit { width: 520px; max-height: calc(100vh - 2 * var(--space-md)); overflow: auto; }
+.dlg-edit #editMain, .dlg-edit #editNewBox { display: flex; flex-direction: column; gap: var(--space-sm); }
+.dlg-edit #editMain[hidden], .dlg-edit #editNewBox[hidden] { display: none; }
+.edit-row { display: flex; gap: var(--space-sm); align-items: flex-end; }
+.edit-row .fld { flex: 1; }
+.edit-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: var(--space-sm); }
+.edit-sub { margin: var(--space-xs) 0 0; font-size: var(--text-body-sm); font-weight: 600; color: var(--color-on-surface); }
+.fld select, .edit-rel select {
+  font: inherit; font-size: var(--text-body-sm); color: var(--color-on-surface); background: var(--surface-card);
+  padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-outline-variant); border-radius: var(--radius);
+}
+.chk { display: flex; gap: var(--space-xs); align-items: center; font-size: var(--text-meta); color: var(--color-on-surface-variant); }
+.chk[hidden] { display: none; }
+.edit-rels { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-xs); max-height: 15em; overflow: auto; }
+.edit-rel { display: flex; gap: var(--space-sm); align-items: center; padding: var(--space-2xs) 0; border-bottom: 1px solid var(--color-outline-variant); }
+.edit-rel-name { flex: 1; font-size: var(--text-body-sm); overflow-wrap: anywhere; }
+.edit-none { font-size: var(--text-meta); color: var(--color-on-surface-variant); }
+.btn-sm { padding: 2px var(--space-sm); font-size: var(--text-meta); }
+.btn-danger { align-self: flex-start; border: 1px solid var(--color-error); background: transparent; color: var(--color-error); }
+.btn-danger:hover { background: var(--color-error-container); color: var(--color-on-error-container); }
+.add-person { align-self: flex-start; }
+.ln-user { stroke-dasharray: 10 4 2 4; }
+.src-mine { font-size: var(--text-meta); color: var(--color-on-surface-variant); }

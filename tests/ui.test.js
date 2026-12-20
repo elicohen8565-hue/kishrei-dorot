@@ -108,6 +108,9 @@ function mockHost(window, opts) {
           if (args.bookId === 'שער הגלגולים') return ok([{ text: 'הקדמה', index: 1 }, { text: 'פרק לה', index: 350 }, { text: 'פרק לו', index: 360 }, { text: 'פרק לז', index: 370 }]);
           if (args.bookId === 'משנה אבות') return ok([{ text: 'פרק א', index: 0, children: [{ text: 'משנה א', index: 1 }, { text: 'משנה ג', index: 3 }] }, { text: 'פרק ב', index: 20, children: [{ text: 'משנה ח', index: 28 }] }]);
           return ok([]);
+        case 'feedback.report':
+          if (opts.reportErr) return Promise.resolve({ success: false, error: { code: opts.reportErr } });
+          return ok(opts.reportResult || 'sent');
         case 'reader.openBook': return ok(true);
         case 'reader.openSearchTab': return ok(true);
         default: return ok(null);
@@ -327,6 +330,14 @@ async function page(opts) {
   check(w2.document.querySelector('[data-filter=quo]').getAttribute('aria-pressed') === 'false', 'שחזור המסננים');
   const w3 = await page({ saved: { focus: 'רבי עקיבא', show: { fam: true, tea: true, quo: true, soul: false }, depth: 9, side: false } });
   check(w3.document.querySelector('[data-filter=soul]').getAttribute('aria-pressed') === 'false' && w3.document.querySelector('[data-depth="9"]').getAttribute('aria-checked') === 'true' && w3.document.getElementById('side').hidden, 'שחזור עץ מלא, גלגולים ולוח');
+  // התנ"ך פסוק אחר פסוק
+  check(has(KG.TYPE.SIBLING, 'אהרן', 'משה'), 'אהרן אחיו של משה');
+  check(has(KG.TYPE.SPOUSE, 'למך בן מתושאל', 'עדה אשת למך') && has(KG.TYPE.SPOUSE, 'למך בן מתושאל', 'צלה'), 'שתי נשות למך: עדה וצלה (בראשית ד, יט)');
+  check(has(KG.TYPE.PARENT, 'מתושלח', 'למך') && has(KG.TYPE.PARENT, 'מתושאל', 'למך בן מתושאל') && !has(KG.TYPE.PARENT, 'מתושאל', 'למך'), 'שני "למך" נפרדים: מבני קין ומבני שת');
+  check(has(KG.TYPE.PARENT, 'קין', 'חנוך בן קין') && has(KG.TYPE.PARENT, 'ירד', 'חנוך'), 'שני "חנוך" נפרדים');
+  check(has(KG.TYPE.PARENT, 'יפת', 'גמר') && has(KG.TYPE.PARENT, 'כוש', 'נמרוד') && has(KG.TYPE.PARENT, 'יקטן', 'אלמודד'), 'תולדות בני נח (בראשית י)');
+  check(has(KG.TYPE.PARENT, 'צלפחד', 'מחלה') && find('מחלה').fem, 'בנות צלפחד');
+  check(G.E.filter(e => e.t === KG.TYPE.PARENT && DATA.books[e.refs[0][0]].c === 'תנ"ך').length > 600, 'מאות קשרי הורים מהתנ"ך');
   // דורות מאוחרים: גאונים, ראשונים, אחרונים ומחברי זמננו
   check(has(KG.TYPE.PARENT, 'רב שרירא גאון', 'רב האי גאון'), 'רב שרירא אביו של רב האי גאון');
   check(has(KG.TYPE.TEACHER, 'האר"י', 'רבי חיים ויטאל'), 'האר"י רבו של רבי חיים ויטאל');
@@ -365,6 +376,77 @@ async function page(opts) {
   pe('pointermove', 2, 600, 400);
   pe('pointerup', 1, 400, 400); pe('pointerup', 2, 600, 400);
   check(w.__kd.state.view.k > k3, 'צביטה במסך מגע מגדילה');
+  // עריכת האילן: הוספה, שינוי ומחיקה של אנשים וקשרים, וביטול
+  const we = await page();
+  const wd = we.document;
+  const K = () => we.__kd.G;
+  function hasW(t, a, b) { const G2 = K(); const A = G2.P.find(p => p.name === a), B = G2.P.find(p => p.name === b); return !!(A && B && A.out.some(e => e.t === t && e.b === B.i)); }
+  function findW(n) { return K().P.find(p => p.name === n); }
+  we.__kd.setFocus(findW('למך בן מתושאל').i, true);
+  wd.getElementById('editPersonBtn').click();
+  check(!wd.getElementById('editDlg').hidden && /עריכת למך בן מתושאל/.test(wd.getElementById('editTitle').textContent), 'חלון העריכה נפתח');
+  check(wd.querySelectorAll('#editRels .edit-rel').length >= 5, 'בחלון העריכה מופיעים הקשרים של למך');
+  wd.getElementById('editRelType').value = 'childOf';
+  wd.getElementById('editRelName').value = 'בת בדיקה';
+  wd.getElementById('editRelFem').checked = true;
+  wd.getElementById('editRelSrc').value = 'מקור לבדיקה';
+  wd.getElementById('editRelAdd').click();
+  check(hasW(KG.TYPE.PARENT, 'למך בן מתושאל', 'בת בדיקה') && findW('בת בדיקה').fem, 'הוספת קשר עם אדם חדש (אישה)');
+  check(wd.querySelector('#links .ln-user'), 'קשר שהמשתמש הוסיף מצויר בקו מיוחד');
+  check(/הוספת קשר/.test(wd.getElementById('fixList').textContent) && /אביו או אמו של בת בדיקה/.test(wd.getElementById('fixList').textContent), 'השינוי מופיע ברשימה במשפט ברור');
+  const sv = calls.filter(c => c[0] === 'storage.set' && c[1].key === 'corrections').pop();
+  check(sv && sv[1].value.items.some(x => x.kind === 'edit' && x.op === 'addRel'), 'השינוי נשמר אצל המשתמש');
+  // שינוי שם
+  wd.getElementById('editName').value = 'למך (מבני קין)';
+  wd.getElementById('editRename').click();
+  check(findW('למך (מבני קין)') && !findW('למך בן מתושאל') && wd.getElementById('focusName').textContent === 'למך (מבני קין)', 'שינוי שם, והמוקד עובר לשם החדש');
+  check(hasW(KG.TYPE.PARENT, 'למך (מבני קין)', 'בת בדיקה'), 'אחרי שינוי השם הקשרים נשארים');
+  // שינוי סוג קשר
+  const relLi = Array.from(wd.querySelectorAll('#editRels .edit-rel')).find(li => /יבל/.test(li.textContent));
+  const sel = relLi.querySelector('select'); sel.value = 'student'; sel.dispatchEvent(new we.Event('change'));
+  check(hasW(KG.TYPE.TEACHER, 'למך (מבני קין)', 'יבל') && !hasW(KG.TYPE.PARENT, 'למך (מבני קין)', 'יבל'), 'שינוי סוג הקשר: מבן לתלמיד');
+  // מחיקת קשר
+  const li2 = Array.from(wd.querySelectorAll('#editRels .edit-rel')).find(li => /יובל/.test(li.textContent));
+  li2.querySelector('button').click();
+  check(!hasW(KG.TYPE.PARENT, 'למך (מבני קין)', 'יובל'), 'מחיקת קשר');
+  // מחיקת אדם: צריך שתי לחיצות
+  we.__kd.setFocus(findW('צלה').i, true);
+  wd.getElementById('editPersonBtn').click();
+  wd.getElementById('editDelPerson').click();
+  check(findW('צלה'), 'לחיצה אחת עוד לא מוחקת');
+  wd.getElementById('editDelPerson').click();
+  check(!findW('צלה') && wd.getElementById('editDlg').hidden, 'מחיקת אדם מהאילן');
+  // ביטול המחיקה מהרשימה
+  const items = Array.from(wd.querySelectorAll('#fixList .fix-item'));
+  items.find(li => /מחיקת אדם/.test(li.textContent)).querySelector('.fix-del').click();
+  check(findW('צלה') && hasW(KG.TYPE.SPOUSE, 'למך (מבני קין)', 'צלה'), 'ביטול שינוי מחזיר את האילן למה שהיה');
+  // הוספת אדם חדש בלי קשר
+  wd.getElementById('addPersonBtn').click();
+  wd.getElementById('editNewName').value = 'אדם חדש לבדיקה';
+  wd.getElementById('editNewAdd').click();
+  check(findW('אדם חדש לבדיקה') && wd.getElementById('focusName').textContent === 'אדם חדש לבדיקה' && !wd.getElementById('editMain').hidden, 'הוספת אדם חדש, ומיד אפשר להוסיף לו קשרים');
+  wd.getElementById('editClose').click();
+  // מחיקת קשר מתוך בועת המקורות
+  we.__kd.setFocus(findW('אהרן').i, true);
+  // שליחת הדיווח דרך אוצריא
+  calls.length = 0;
+  await we.__kd.render(false);
+  wd.getElementById('fixReport').click();
+  await new Promise(r => setTimeout(r, 30));
+  const rep = calls.find(c => c[0] === 'feedback.report');
+  check(rep && /קשרי דורות/.test(rep[1].details) && /הוספת קשר/.test(rep[1].details) && /תיקון שם/.test(rep[1].details) && /שינוי קשר/.test(rep[1].details) && /מקור: מקור לבדיקה/.test(rep[1].details), 'הדיווח נשלח דרך אוצריא, כתוב בבירור');
+  check(rep && rep[1].details.length <= 5000, 'הדיווח קצר מהמגבלה של אוצריא');
+  check(/נשלח/.test(wd.getElementById('fixList').textContent) && wd.getElementById('fixReport').disabled, 'אחרי השליחה השינויים מסומנים כנשלחו');
+  // בלי חיבור: אוצריא שומרת בתור
+  const wq = await page({ reportResult: 'queued', fixes: { items: [{ kind: 'edit', op: 'renamePerson', from: 'צלה', to: 'צלה אשת למך', about: 'תיקון שם', text: 'x', date: '2026-12-20', sent: '' }] } });
+  check(wq.__kd.G.P.some(p => p.name === 'צלה אשת למך'), 'שינויים שמורים מוחלים כשהתוסף נפתח');
+  wq.document.getElementById('fixReport').click();
+  await new Promise(r => setTimeout(r, 30));
+  check(/בתור הדיווחים של אוצריא/.test(wq.document.getElementById('fixList').textContent) && /יישלח לבד/.test(wq.document.getElementById('toast').textContent), 'בלי חיבור: הדיווח נשמר בתור של אוצריא ונשלח כשיש חיבור');
+  const wo2 = await page({ reportErr: 'error.unknown_method', fixes: { items: [{ about: 'x', text: 'y', date: '2026-12-20', sent: '' }] } });
+  wo2.document.getElementById('fixReport').click();
+  await new Promise(r => setTimeout(r, 30));
+  check(/גרסת אוצריא/.test(wo2.document.getElementById('toast').textContent) && /ממתין/.test(wo2.document.getElementById('fixList').textContent), 'אוצריא ישנה: הדיווח נשאר שמור, ויש הסבר');
   // כל הדמויות נפרסות בלי שגיאה
   let bad = 0;
   for (const p of G.P) { try { w.__kd.setFocus(p.i, false); } catch (e) { bad++; if (bad < 3) console.log(p.name, e.message); } }

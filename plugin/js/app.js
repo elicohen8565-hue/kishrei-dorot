@@ -2,7 +2,8 @@
 (function () {
   'use strict';
   var KG = window.KDGraph;
-  var G = KG.build(window.KD_DATA);
+  var BASE = window.KD_DATA;
+  var G = KG.build(BASE);
   var T = KG.TYPE;
   var SVGNS = 'http://www.w3.org/2000/svg';
   var HAS_HOST = typeof window.Otzaria !== 'undefined' && window.Otzaria && typeof window.Otzaria.call === 'function';
@@ -36,9 +37,18 @@
       case 'reader.openSearchTab': p = Otzaria.call('reader.openSearchTab', args); break;
       case 'app.getConnectivity': p = Otzaria.call('app.getConnectivity', args); break;
       case 'app.openUrl': p = Otzaria.call('app.openUrl', args); break;
+      case 'feedback.report': p = Otzaria.call('feedback.report', args); break;
       default: return Promise.resolve(null);
     }
     return Promise.resolve(p).then(function (r) { return r && r.success ? (r.data === undefined ? true : r.data) : null; }, function () { return null; });
+  }
+
+  // כמו call, אבל מחזיר גם את סוג השגיאה (למשל גרסת אוצריא ישנה שאין בה את השיטה)
+  function callRaw(method, args) {
+    if (!HAS_HOST) return Promise.resolve({ success: false, error: { code: 'error.no_host' } });
+    var p = method === 'feedback.report' ? Otzaria.call('feedback.report', args) : null;
+    return Promise.resolve(p).then(function (r) { return r || { success: false, error: { code: 'error.internal' } }; },
+      function (err) { return { success: false, error: { code: (err && (err.code || (err.error && err.error.code))) || 'error.internal' } }; });
   }
 
   if (HAS_HOST && Otzaria.on) {
@@ -51,7 +61,9 @@
     ['q', 'suggest', 'searchBox', 'side', 'sideBtn', 'focusCard', 'backBtn', 'focusName', 'focusEra', 'focusFacts', 'focusSrcBtn', 'libSearchBtn',
      'canvas', 'svg', 'viewport', 'links', 'labels', 'nodes', 'zoomIn', 'zoomOut', 'zoomFit', 'empty', 'quick', 'stats', 'bubble',
      'bubbleTitle', 'bubbleBody', 'bubbleFocus', 'toast', 'fixPersonBtn', 'fixDlg', 'fixForm', 'fixAbout', 'fixText', 'fixSrc', 'fixCancel',
-     'fixCount', 'fixEmpty', 'fixList', 'fixRepo', 'fixSend'].forEach(function (id) { el[id] = $(id); });
+     'fixCount', 'fixEmpty', 'fixList', 'fixRepo', 'fixSend', 'fixReport', 'editPersonBtn', 'addPersonBtn', 'editDlg', 'editTitle', 'editName', 'editRename',
+     'editRelType', 'editRelName', 'editRelFem', 'editRelSrc', 'editRelAdd', 'editRels', 'editDelPerson', 'editClose', 'editNames', 'editNewBox',
+     'editNewName', 'editNewFem', 'editNewAdd', 'editMain'].forEach(function (id) { el[id] = $(id); });
 
     var nPeople = G.P.length, nEdges = G.E.length;
     var nRefs = G.E.reduce(function (s, e) { return s + e.n; }, 0);
@@ -65,7 +77,8 @@
       el.quick.appendChild(b);
     });
 
-    bindSearch(); bindFilters(); bindCanvas(); bindBubble(); bindFixes();
+    bindSearch(); bindFilters(); bindCanvas(); bindBubble(); bindEdits();
+    var fixesLoaded = bindFixes();
     el.backBtn.addEventListener('click', goBack);
     el.libSearchBtn.addEventListener('click', function () {
       if (state.focus == null) return;
@@ -79,7 +92,8 @@
     el.sideBtn.addEventListener('click', function () { setSide(!state.side); save(); });
     window.addEventListener('resize', function () { if (state.lastLayout) fit(false); });
 
-    call('storage.get', { key: 'state' }).then(function (s) {
+    // קודם נטענים השינויים של המשתמש, ורק אחר כך הדמות האחרונה (אולי שמה שונה)
+    fixesLoaded.then(function () { return call('storage.get', { key: 'state' }); }).then(function (s) {
       var v = s && (s.value !== undefined ? s.value : s);
       if (v && typeof v === 'object') {
         // בגרסה 1.2.0 הגלגולים מוסתרים כברירת מחדל: מצב שנשמר בגרסה קודמת לא מדליק אותם
@@ -262,6 +276,7 @@
   }
   function lineClass(e) {
     var k = KG.kindOfType(e.t);
+    if (/u/.test(e.f)) return 'ln ln-' + k + ' ln-user';
     return 'ln ln-' + k + (k !== 'quo' && !KG.isSolid(e) ? ' ln-soft' : '');
   }
   function clear() { el.links.innerHTML = ''; el.labels.innerHTML = ''; el.nodes.innerHTML = ''; }
@@ -529,7 +544,7 @@
   }
   var CORPUS_LABEL = { 'תנ"ך': 'תנ"ך', 'משנה': 'משנה', 'תוספתא': 'תוספתא', 'מדרש': 'מדרש', 'זוהר': 'זוהר', 'ירושלמי': 'תלמוד ירושלמי', 'בבלי': 'תלמוד בבלי', 'ראשונים': 'ראשונים',
     'רמב"ם': 'רמב"ם', 'שער הגלגולים': 'שער הגלגולים', 'סדר הדורות': 'סדר הדורות', 'אגרת רב שרירא': 'אגרת רב שרירא גאון',
-    'קורא הדורות': 'קורא הדורות', 'שבחי הבעש"ט': 'שבחי הבעש"ט', 'ילקוט יוסף': 'ילקוט יוסף' };
+    'קורא הדורות': 'קורא הדורות', 'שבחי הבעש"ט': 'שבחי הבעש"ט', 'ילקוט יוסף': 'ילקוט יוסף', 'השינויים שלי': 'השינויים שלי' };
   // ספרים שכל הקבוצה שלהם היא ספר אחד: על הכפתור מופיע רק המקום
   var ONE_BOOK = { 'סדר הדורות': 1, 'שער הגלגולים': 1, 'אגרת רב שרירא': 1, 'קורא הדורות': 1, 'שבחי הבעש"ט': 1, 'ילקוט יוסף': 1 };
   function relBlock(e) {
@@ -551,6 +566,10 @@
         var cl = document.createElement('div'); cl.className = 'src-corpus'; cl.textContent = CORPUS_LABEL[bk.c] || bk.c; grp.appendChild(cl);
         wrap = document.createElement('div'); wrap.className = 'srcs'; grp.appendChild(wrap); box.appendChild(grp);
       }
+      if (bk.c === MY_CORPUS) {
+        var mine = document.createElement('span'); mine.className = 'src-mine'; mine.textContent = r[1] === 'בלי מקור' ? 'הוספת את זה בעצמך, בלי מקור' : 'הוספת את זה בעצמך. מקור: ' + r[1];
+        wrap.appendChild(mine); return;
+      }
       var b = document.createElement('button'); b.type = 'button'; b.className = 'src';
       b.textContent = (ONE_BOOK[bk.c] ? '' : bk.n + ' ') + r[1];
       b.title = 'פתיחה בספר';
@@ -564,7 +583,7 @@
       wrap.appendChild(b);
       if (r[3]) { var nt = document.createElement('span'); nt.className = 'src-note'; nt.textContent = r[3]; wrap.appendChild(nt); }
     });
-    if (e.n > e.refs.length) {
+    if (e.n > e.refs.length && !/u/.test(e.f)) {
       var m = document.createElement('div'); m.className = 'src-more'; m.textContent = 'ועוד ' + fmt(e.n - e.refs.length) + ' מקומות';
       box.appendChild(m);
     }
@@ -574,6 +593,11 @@
       openFixDlg({ about: KG.relationText(G, e), refs: refsText(e) });
     });
     box.appendChild(fx);
+    if (optOfEdge(e, e.a) != null) {
+      var dl = document.createElement('button'); dl.type = 'button'; dl.className = 'link-btn fix-btn'; dl.textContent = 'מחיקת הקשר הזה מהאילן';
+      dl.addEventListener('click', function () { closeBubble(true); deleteRel(e); });
+      box.appendChild(dl);
+    }
     return box;
   }
 
@@ -587,7 +611,7 @@
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };
   function refsText(e) {
-    return e.refs.slice(0, 4).map(function (r) { var bk = G.books[r[0]]; return bk.n + ' ' + r[1]; }).join('; ') + (e.n > 4 ? ' ועוד' : '');
+    return e.refs.slice(0, 4).map(function (r) { var bk = G.books[r[0]]; return bk.c === MY_CORPUS ? 'שינוי שלך' : bk.n + ' ' + r[1]; }).join('; ') + (e.n > 4 ? ' ועוד' : '');
   }
   function bindFixes() {
     el.fixPersonBtn.addEventListener('click', function () {
@@ -610,15 +634,18 @@
     });
     el.fixRepo.addEventListener('change', function () { fixes.repo = el.fixRepo.value.trim(); saveFixes(); });
     el.fixSend.addEventListener('click', sendFixes);
-    call('storage.get', { key: 'corrections' }).then(function (s) {
+    el.fixReport.addEventListener('click', reportFixes);
+    renderFixes();
+    return call('storage.get', { key: 'corrections' }).then(function (s) {
       var v = s && (s.value !== undefined ? s.value : s);
       if (v && typeof v === 'object' && Array.isArray(v.items)) {
         fixes.items = v.items.filter(function (x) { return x && typeof x.text === 'string'; });
         if (typeof v.repo === 'string' && v.repo) fixes.repo = v.repo;
       }
+      if (fixes.items.some(function (x) { return x.kind === 'edit'; })) rebuild();
       renderFixes();
+      remindPending();
     });
-    renderFixes();
   }
   function saveFixes() { call('storage.set', { key: 'corrections', value: { items: fixes.items, repo: fixes.repo } }); }
   var fixReturn = null;
@@ -643,23 +670,43 @@
     el.fixList.innerHTML = '';
     fixes.items.forEach(function (x, i) {
       var li = document.createElement('li'); li.className = 'fix-item' + (x.sent ? ' is-sent' : '');
-      var a = document.createElement('p'); a.className = 'fix-about'; a.textContent = x.about || 'כללי'; li.appendChild(a);
+      var isEdit = x.kind === 'edit';
+      var a = document.createElement('p'); a.className = 'fix-about'; a.textContent = isEdit ? x.about : 'דיווח על טעות: ' + (x.about || 'כללי'); li.appendChild(a);
       var t = document.createElement('p'); t.className = 'fix-text'; t.textContent = x.text; li.appendChild(t);
-      var st = document.createElement('span'); st.className = 'fix-state'; st.textContent = x.sent ? 'נפתח בגיטהב ' + x.sent : 'ממתין לשליחה'; li.appendChild(st);
-      var del = document.createElement('button'); del.type = 'button'; del.className = 'icon-btn fix-del'; del.title = 'מחיקת התיקון'; del.setAttribute('aria-label', 'מחיקת התיקון');
+      var st = document.createElement('span'); st.className = 'fix-state'; st.textContent = stateText(x); li.appendChild(st);
+      var lbl = isEdit ? 'ביטול השינוי' : 'מחיקת הדיווח';
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'icon-btn fix-del'; del.title = lbl; del.setAttribute('aria-label', lbl);
       del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
-      del.addEventListener('click', function () { fixes.items.splice(i, 1); saveFixes(); renderFixes(); });
+      del.addEventListener('click', function () {
+        fixes.items.splice(i, 1); saveFixes();
+        if (isEdit) { rebuild(); toast('השינוי בוטל, והאילן חזר למה שהיה.'); }
+        renderFixes();
+      });
       li.appendChild(del);
       el.fixList.appendChild(li);
     });
     if (document.activeElement !== el.fixRepo) el.fixRepo.value = fixes.repo || '';
     el.fixSend.disabled = !pend;
     el.fixSend.textContent = pend ? 'שליחה לגיטהב (' + fmt(pend) + ')' : 'שליחה לגיטהב';
+    el.fixReport.disabled = !pend;
+    el.fixReport.textContent = pend ? 'שליחת הדיווח (' + fmt(pend) + ')' : 'שליחת הדיווח';
+  }
+  function stateText(x) {
+    if (x.via === 'queued') return 'שמור בתור הדיווחים של אוצריא, ויישלח לבד כשיהיה חיבור (' + x.sent + ')';
+    if (x.via === 'report') return 'נשלח ' + x.sent;
+    if (x.sent) return 'נפתח בגיטהב ' + x.sent;
+    return x.kind === 'edit' ? 'השינוי פעיל אצלך, וממתין לשליחה' : 'ממתין לשליחה';
   }
   function issueUrl(repo, list) {
     var title = list.length === 1 ? 'תיקון בקשרי דורות: ' + (list[0].about || 'כללי').slice(0, 70) : 'תיקונים בקשרי דורות (' + list.length + ')';
     var body = 'נשלח מהתוסף "קשרי דורות" לאוצריא, גרסה ' + VERSION + '.\n';
     list.forEach(function (x, i) {
+      if (x.kind === 'edit') {
+        body += '\n### ' + (i + 1) + '. ' + x.about + '\n- ' + x.text + '\n';
+        if (x.refs) body += '- **המקורות שהיו בתוסף:** ' + x.refs + '\n';
+        if (x.src) body += '- **מקור:** ' + x.src + '\n';
+        return;
+      }
       body += '\n### ' + (i + 1) + '. ' + (x.about || 'כללי') + '\n';
       if (x.refs) body += '- **מקורות בתוסף:** ' + x.refs + '\n';
       body += '- **מה לא נכון:** ' + x.text.replace(/\s*\n\s*/g, ' ') + '\n';
@@ -698,6 +745,297 @@
           toast(ok === false ? 'הפתיחה בוטלה. התיקונים נשארו שמורים.' : 'לא הצלחתי לפתוח את גיטהב. התיקונים נשארו שמורים.');
         }
       });
+    });
+  }
+
+  // ---------------------------------------------------------------- עריכת האילן
+  /*
+   * שינויים של המשתמש (הוספה, מחיקה ושינוי של אנשים וקשרים) נשמרים אצלו, באותה רשימה של הדיווחים
+   * (storage, מפתח corrections, kind: 'edit'). הנתונים המקוריים לא משתנים: בכל טעינה השינויים מוחלים
+   * מחדש על עותק, ומחיקת שינוי מהרשימה מחזירה את האילן למה שהיה.
+   */
+  var MY_CORPUS = 'השינויים שלי';
+  var REL_OPTS = [
+    { v: 'parentOf', label: 'אביו או אמו' }, { v: 'childOf', label: 'בנו או בתו' }, { v: 'sibling', label: 'אחיו או אחותו' },
+    { v: 'spouse', label: 'בן או בת זוג' }, { v: 'teacher', label: 'רבו' }, { v: 'student', label: 'תלמידו' }
+  ];
+  function applyEdits(data, items) {
+    var ed = items.filter(function (x) { return x.kind === 'edit'; });
+    if (!ed.length) return data;
+    var persons = data.persons.map(function (p) { return p.slice(); });
+    var edges = data.edges.slice();
+    var books = data.books.concat([{ c: MY_CORPUS, n: 'שינוי שלך', q: '' }]);
+    var MYB = books.length - 1, NOERA = data.eras.length - 1;
+    var idx = {}; persons.forEach(function (p, i) { idx[p[0]] = i; });
+    var dead = {};
+    function pid(name, fem) {
+      if (idx[name] == null) { persons.push([name, NOERA].concat(fem ? [1] : [])); idx[name] = persons.length - 1; }
+      return idx[name];
+    }
+    function same(e, t, a, b) { return e[0] === t && ((e[1] === a && e[2] === b) || ((t === T.SIBLING || t === T.SPOUSE) && e[1] === b && e[2] === a)); }
+    function drop(t, a, b) { var A = idx[a], B = idx[b]; if (A == null || B == null) return; edges = edges.filter(function (e) { return !same(e, t, A, B); }); }
+    function add(t, a, b, fa, fb, src) {
+      var A = pid(a, fa), B = pid(b, fb); if (A === B) return;
+      edges = edges.filter(function (e) { return !same(e, t, A, B); });
+      edges.push([t, A, B, 'u', 1, [[MYB, src || 'בלי מקור', '']]]);
+    }
+    ed.forEach(function (x) {
+      var i;
+      switch (x.op) {
+        case 'addPerson': pid(x.name, x.fem); break;
+        case 'renamePerson':
+          i = idx[x.from]; if (i == null || idx[x.to] != null) break;
+          persons[i][0] = x.to; delete idx[x.from]; idx[x.to] = i; break;
+        case 'delPerson': i = idx[x.name]; if (i != null) { dead[i] = 1; delete idx[x.name]; } break;
+        case 'delRel': drop(x.t, x.a, x.b); break;
+        case 'addRel': add(x.t, x.a, x.b, x.fa, x.fb, x.src); break;
+        case 'changeRel': drop(x.t, x.a, x.b); add(x.t2, x.a2, x.b2, false, false, x.src); break;
+      }
+    });
+    // הוצאת מי שנמחק, ומספור מחדש
+    var map = {}, outP = [];
+    persons.forEach(function (p, i) { if (!dead[i]) { map[i] = outP.length; outP.push(p); } });
+    var outE = [];
+    edges.forEach(function (e) {
+      if (map[e[1]] == null || map[e[2]] == null) return;
+      var n = e.slice(); n[1] = map[e[1]]; n[2] = map[e[2]]; outE.push(n);
+    });
+    return { v: data.v, persons: outP, eras: data.eras, types: data.types, books: books, edges: outE };
+  }
+  function rebuild() {
+    var fname = state.focus != null && G.P[state.focus] ? G.P[state.focus].name : null;
+    var hist = state.history.map(function (i) { return G.P[i] && G.P[i].name; });
+    G = KG.build(applyEdits(BASE, fixes.items));
+    if (window.__kd) window.__kd.G = G;
+    state.history = hist.map(byName).filter(function (i) { return i != null; });
+    var f = fname != null ? byName(fname) : null;
+    state.focus = f; state.caps = {};
+    fillNames();
+    render(false);
+  }
+  // אחרי שינוי שם: הדמות במוקד מקבלת את השם החדש
+  function rebuildKeep(newName) {
+    rebuild();
+    if (newName != null) { var f = byName(newName); if (f != null && f !== state.focus) { state.focus = f; render(true); } }
+    save();
+  }
+  function today() { return new Date().toISOString().slice(0, 10); }
+  function pushEdit(x) {
+    x.kind = 'edit'; x.date = today(); x.sent = '';
+    fixes.items.push(x); saveFixes();
+  }
+  function personText(name) { var i = byName(name); var p = i != null ? G.P[i] : null; return name + (p && G.eras[p.era] ? ' (' + G.eras[p.era] + ')' : ''); }
+  // משפט ברור על קשר בין שני שמות, לפני שהוא קיים באילן
+  function relSentence(t, a, b) {
+    switch (t) {
+      case T.PARENT: return a + ' הוא אביו או אמו של ' + b;
+      case T.SIBLING: return a + ' ו' + b + ' אחים';
+      case T.SPOUSE: return a + ' ו' + b + ' בני זוג';
+      case T.TEACHER: return a + ' הוא רבו של ' + b;
+      default: return a + ' ו' + b;
+    }
+  }
+  function relFromOpt(opt, me, other, meFem) {
+    switch (opt) {
+      case 'parentOf': return { t: T.PARENT, a: other, b: me };
+      case 'childOf': return { t: T.PARENT, a: me, b: other };
+      case 'sibling': return { t: T.SIBLING, a: me, b: other };
+      case 'spouse': return meFem ? { t: T.SPOUSE, a: other, b: me } : { t: T.SPOUSE, a: me, b: other };
+      case 'teacher': return { t: T.TEACHER, a: other, b: me };
+      case 'student': return { t: T.TEACHER, a: me, b: other };
+    }
+    return null;
+  }
+  function optOfEdge(e, me) {
+    if (e.t === T.PARENT) return e.b === me ? 'parentOf' : 'childOf';
+    if (e.t === T.TEACHER) return e.b === me ? 'teacher' : 'student';
+    if (e.t === T.SIBLING) return 'sibling';
+    if (e.t === T.SPOUSE) return 'spouse';
+    return null;
+  }
+  var editReturn = null, delArmed = false;
+  function bindEdits() {
+    el.editPersonBtn.addEventListener('click', function () { if (state.focus != null) openEditDlg(); });
+    el.addPersonBtn.addEventListener('click', function () { openEditDlg(true); });
+    el.editClose.addEventListener('click', closeEditDlg);
+    el.editDlg.addEventListener('pointerdown', function (e) { if (e.target === el.editDlg) closeEditDlg(); });
+    el.editDlg.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeEditDlg(); } });
+    REL_OPTS.forEach(function (o) { var op = document.createElement('option'); op.value = o.v; op.textContent = o.label; el.editRelType.appendChild(op); });
+    el.editRename.addEventListener('click', function () {
+      var F = G.P[state.focus], to = el.editName.value.replace(/\s+/g, ' ').trim();
+      if (!to || to === F.name) { el.editName.focus(); return; }
+      if (byName(to) != null) { toast('כבר יש באילן מישהו בשם "' + to + '". אפשר להוסיף תוספת שמבדילה, למשל "בן ..."'); el.editName.focus(); return; }
+      pushEdit({ op: 'renamePerson', from: F.name, to: to, about: 'תיקון שם', text: 'השם "' + F.name + '" צריך להיות "' + to + '"' });
+      rebuildKeep(to); renderFixes(); fillEditDlg();
+      toast('השם עודכן אצלך.');
+    });
+    el.editRelAdd.addEventListener('click', function () {
+      var F = G.P[state.focus], other = el.editRelName.value.replace(/\s+/g, ' ').trim();
+      if (!other) { el.editRelName.focus(); return; }
+      if (other === F.name) { toast('אי אפשר לקשר אדם לעצמו.'); return; }
+      var isNew = byName(other) == null, fem = el.editRelFem.checked;
+      var r = relFromOpt(el.editRelType.value, F.name, other, F.fem);
+      var src = el.editRelSrc.value.trim();
+      pushEdit({ op: 'addRel', t: r.t, a: r.a, b: r.b, fa: r.a === other ? fem : false, fb: r.b === other ? fem : false, src: src,
+        about: 'הוספת קשר', text: relSentence(r.t, r.a, r.b) + (isNew ? '. "' + other + '" נוסף לאילן כאדם חדש' : '') });
+      rebuildKeep(F.name); renderFixes();
+      el.editRelName.value = ''; el.editRelSrc.value = ''; el.editRelFem.checked = false;
+      fillEditDlg();
+      toast('הקשר נוסף אצלך.');
+    });
+    el.editRelName.addEventListener('input', function () { el.editRelFem.parentNode.hidden = byName(el.editRelName.value.trim()) != null; });
+    el.editDelPerson.addEventListener('click', function () {
+      var F = G.P[state.focus];
+      if (!delArmed) { delArmed = true; el.editDelPerson.textContent = 'לחיצה נוספת תמחק את "' + F.name + '"'; return; }
+      var n = F.inn.length + F.out.length;
+      pushEdit({ op: 'delPerson', name: F.name, about: 'מחיקת אדם', text: '"' + personText(F.name) + '" נמחק מהאילן, עם ' + (n === 1 ? 'קשר אחד' : fmt(n) + ' קשרים') });
+      closeEditDlg(); state.focus = null; rebuild(); save(); renderFixes();
+      toast('"' + F.name + '" נמחק אצלך. אפשר לבטל את זה ברשימת השינויים שבצד.');
+    });
+    el.editNewAdd.addEventListener('click', function () {
+      var name = el.editNewName.value.replace(/\s+/g, ' ').trim();
+      if (!name) { el.editNewName.focus(); return; }
+      if (byName(name) != null) { toast('כבר יש באילן מישהו בשם "' + name + '".'); return; }
+      pushEdit({ op: 'addPerson', name: name, fem: el.editNewFem.checked, about: 'הוספת אדם', text: '"' + name + '" נוסף לאילן' + (el.editNewFem.checked ? ' (אישה)' : '') });
+      rebuild(); renderFixes();
+      el.editNewName.value = ''; el.editNewFem.checked = false;
+      setFocus(byName(name), true);
+      openEditDlg();
+      toast('"' + name + '" נוסף. עכשיו אפשר להוסיף לו קשרים.');
+    });
+    fillNames();
+  }
+  function fillNames() {
+    if (!el.editNames) return;
+    var frag = document.createDocumentFragment();
+    G.P.forEach(function (p) { var o = document.createElement('option'); o.value = p.name; frag.appendChild(o); });
+    el.editNames.innerHTML = ''; el.editNames.appendChild(frag);
+  }
+  function openEditDlg(isNew) {
+    editReturn = document.activeElement; delArmed = false;
+    closeBubble(true);
+    el.editNewBox.hidden = !isNew; el.editMain.hidden = !!isNew || state.focus == null;
+    fillEditDlg();
+    el.editDlg.hidden = false;
+    (isNew ? el.editNewName : el.editName).focus();
+  }
+  function closeEditDlg() {
+    el.editDlg.hidden = true;
+    if (editReturn && editReturn.focus && document.contains(editReturn)) editReturn.focus();
+    editReturn = null;
+  }
+  function fillEditDlg() {
+    delArmed = false;
+    if (state.focus == null || !el.editNewBox.hidden) { el.editTitle.textContent = 'הוספת אדם חדש'; return; }
+    var F = G.P[state.focus];
+    el.editTitle.textContent = 'עריכת ' + F.name;
+    el.editName.value = F.name;
+    el.editDelPerson.textContent = 'מחיקת "' + F.name + '" מהאילן';
+    el.editRelFem.parentNode.hidden = false;
+    el.editRels.innerHTML = '';
+    var list = F.inn.concat(F.out).filter(function (e) { return optOfEdge(e, F.i) != null; });
+    if (!list.length) { var li0 = document.createElement('li'); li0.className = 'edit-none'; li0.textContent = 'עוד אין קשרי משפחה או רבנות.'; el.editRels.appendChild(li0); }
+    list.forEach(function (e) {
+      var other = e.a === F.i ? e.b : e.a, O = G.P[other];
+      var li = document.createElement('li'); li.className = 'edit-rel';
+      var nm = document.createElement('span'); nm.className = 'edit-rel-name'; nm.textContent = O.name; li.appendChild(nm);
+      var sel = document.createElement('select'); sel.setAttribute('aria-label', 'הקשר של ' + O.name);
+      var cur = optOfEdge(e, F.i);
+      REL_OPTS.forEach(function (o) { var op = document.createElement('option'); op.value = o.v; op.textContent = o.label; if (o.v === cur) op.selected = true; sel.appendChild(op); });
+      sel.addEventListener('change', function () {
+        var r = relFromOpt(sel.value, F.name, O.name, F.fem);
+        pushEdit({ op: 'changeRel', t: e.t, a: G.P[e.a].name, b: G.P[e.b].name, t2: r.t, a2: r.a, b2: r.b, refs: refsText(e),
+          about: 'שינוי קשר', text: 'במקום "' + KG.relationText(G, e) + '" צריך להיות: ' + relSentence(r.t, r.a, r.b) });
+        rebuildKeep(F.name); renderFixes(); fillEditDlg();
+        toast('הקשר שונה אצלך.');
+      });
+      li.appendChild(sel);
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'btn btn-ghost btn-sm'; del.textContent = 'מחיקה';
+      del.setAttribute('aria-label', 'מחיקת הקשר עם ' + O.name);
+      del.addEventListener('click', function () { deleteRel(e); fillEditDlg(); });
+      li.appendChild(del);
+      el.editRels.appendChild(li);
+    });
+  }
+  function deleteRel(e) {
+    var keep = state.focus != null ? G.P[state.focus].name : null;
+    pushEdit({ op: 'delRel', t: e.t, a: G.P[e.a].name, b: G.P[e.b].name, refs: /u/.test(e.f) ? '' : refsText(e),
+      about: 'מחיקת קשר', text: 'הקשר "' + KG.relationText(G, e) + '" לא נכון, ונמחק' });
+    rebuildKeep(keep); renderFixes();
+    toast('הקשר נמחק אצלך. אפשר לבטל את זה ברשימת השינויים שבצד.');
+  }
+
+  // ---------------------------------------------------------------- שליחת הדיווח דרך אוצריא
+  /*
+   * feedback.report שולח את הדיווח לאתר אוצריא, והאתר מעביר אותו למפתח התוסף. כשאין חיבור אוצריא
+   * שומרת אותו בתור משלה ושולחת לבד כשיש חיבור (ואפשר גם לשלוח משם בסקריפט ממחשב מחובר).
+   */
+  var REPORT_MAX = 4800;
+  function reportText(list, part, parts) {
+    var head = 'דיווח מהתוסף "קשרי דורות" לאוצריא, גרסה ' + VERSION + (parts > 1 ? ' (חלק ' + part + ' מתוך ' + parts + ')' : '') + '\n' +
+      'מספר הפריטים: ' + list.length + '\n';
+    return head + list.map(function (x, i) {
+      var t = '\n' + (i + 1) + '. ' + (x.kind === 'edit' ? x.about : 'דיווח על טעות') + ' (' + x.date + ')\n';
+      if (x.kind === 'edit') {
+        t += '   ' + x.text + '\n';
+        if (x.src) t += '   מקור: ' + x.src + '\n';
+        if (x.refs) t += '   המקורות שהיו בתוסף: ' + x.refs + '\n';
+      } else {
+        t += '   על: ' + (x.about || 'כללי') + '\n';
+        if (x.refs) t += '   המקורות שבתוסף: ' + x.refs + '\n';
+        t += '   מה לא נכון: ' + x.text.replace(/\s*\n\s*/g, ' ') + '\n';
+        if (x.src) t += '   מקור לתיקון: ' + x.src + '\n';
+      }
+      return t;
+    }).join('');
+  }
+  function splitReports(pend) {
+    var out = [], cur = [];
+    pend.forEach(function (x) {
+      if (cur.length && reportText(cur.concat([x]), 9, 9).length > REPORT_MAX) { out.push(cur); cur = []; }
+      cur.push(x);
+    });
+    if (cur.length) out.push(cur);
+    return out;
+  }
+  function reportFixes() {
+    var pend = fixes.items.filter(function (x) { return !x.sent; });
+    if (!pend.length) return;
+    var parts = splitReports(pend);
+    el.fixReport.disabled = true;
+    var i = 0, nSent = 0, nQueued = 0;
+    function next() {
+      if (i >= parts.length) return done();
+      var list = parts[i];
+      return callRaw('feedback.report', { details: reportText(list, i + 1, parts.length), reportType: 'content' }).then(function (r) {
+        if (!r || !r.success) {
+          var code = r && r.error && r.error.code;
+          renderFixes();
+          toast(code === 'error.unknown_method' ? 'בגרסת אוצריא שלך אין עוד שליחת דיווחים מתוספים. אפשר לשלוח לגיטהב, או לעדכן את אוצריא.' :
+            'השליחה לא הצליחה. הדיווח נשאר שמור, ואפשר לנסות שוב או לשלוח לגיטהב.');
+          return 'stop';
+        }
+        if (r.data === 'cancelled') { renderFixes(); toast('השליחה בוטלה. הדיווח נשאר שמור.'); return 'stop'; }
+        var d = today();
+        list.forEach(function (x) { x.sent = d; x.via = r.data === 'queued' ? 'queued' : 'report'; });
+        if (r.data === 'queued') nQueued += list.length; else nSent += list.length;
+        saveFixes(); i++;
+        return next();
+      });
+    }
+    function done() {
+      renderFixes();
+      if (nQueued && !nSent) toast('אין חיבור כרגע, ולכן אוצריא שמרה את הדיווח בתור שלה. הוא יישלח לבד כשיהיה חיבור.');
+      else toast('הדיווח נשלח' + (nQueued ? ', וחלק ממנו שמור בתור של אוצריא עד שיהיה חיבור' : '') + '. תודה!');
+    }
+    return next();
+  }
+  // כשיש דיווחים שממתינים ויש חיבור, מזכירים פעם אחת שאפשר לשלוח
+  function remindPending() {
+    var pend = fixes.items.filter(function (x) { return !x.sent; }).length;
+    if (!pend) return;
+    call('app.getConnectivity', {}).then(function (c) {
+      if (c && c.isOnline) toast('יש ' + (pend === 1 ? 'דיווח אחד שממתין' : fmt(pend) + ' דיווחים שממתינים') + ' לשליחה, ויש חיבור. אפשר לשלוח מהלוח שבצד.');
     });
   }
 
@@ -852,6 +1190,6 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.toast.hidden = true; }, 4200);
   }
 
-  window.__kd = { state: state, setFocus: setFocus, G: G, openSource: openSource, refQuery: refQuery, tocIndex: tocIndex, render: render };
+  window.__kd = { state: state, setFocus: setFocus, G: G, applyEdits: applyEdits, reportText: reportText, openSource: openSource, refQuery: refQuery, tocIndex: tocIndex, render: render };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
