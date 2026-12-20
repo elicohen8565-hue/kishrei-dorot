@@ -1,0 +1,324 @@
+import sys, os, json, re, collections, glob
+sys.path.insert(0, os.path.dirname(__file__))
+from curated import T as TAN, C as CHAIN, FAM
+from women import W as WTAN, CW as WBAVLI, WOMEN
+from sg_curated import R as SOUL, LATER_ERA
+import sh as SH
+RAW = json.load(open('work/extract_raw.json'))
+SHR = json.load(open('work/sh_rel.json'))
+SPEAK = collections.Counter(RAW['speak'])
+CORP = RAW['corp']
+TRACT = '''ברכות פאה דמאי כלאים שביעית תרומות מעשרות מעשר שני חלה ערלה ביכורים בכורים שבת עירובין פסחים שקלים יומא סוכה ביצה ראש השנה תענית מגילה מועד קטן חגיגה יבמות כתובות נדרים נזיר סוטה גיטין קידושין בבא קמא בבא מציעא בבא בתרא סנהדרין מכות שבועות עדיות עבודה זרה אבות הוריות זבחים מנחות חולין בכורות ערכין תמורה כריתות מעילה תמיד מדות מידות קנים כלים אהלות אוהלות נגעים פרה טהרות מקואות נדה מכשירין זבים טבול יום ידים עוקצין'''
+TR = []
+for w in re.findall(r'בבא \S+|ראש השנה|מעשר שני|מועד קטן|עבודה זרה|טבול יום|\S+', TRACT): TR.append(w)
+TRI = {t:i for i,t in enumerate(TR)}
+TANACH = 'בראשית שמות ויקרא במדבר דברים יהושע שופטים שמואל א שמואל ב מלכים א מלכים ב ישעיהו ירמיהו יחזקאל הושע יואל עמוס עובדיה יונה מיכה נחום חבקוק צפניה חגי זכריה מלאכי תהילים משלי איוב שיר השירים רות איכה קהלת אסתר דניאל עזרא נחמיה דברי הימים א דברי הימים ב'
+TNI = {}
+for i,w in enumerate(re.findall(r'שמואל [אב]|מלכים [אב]|דברי הימים [אב]|שיר השירים|\S+', TANACH)): TNI[w]=i
+CORDER = {'תנ"ך':1,'משנה':2,'תוספתא':3,'מדרש':3.5,'זוהר':3.7,'ירושלמי':4,'בבלי':5,'ראשונים':5.5,'רמב"ם':6,'שער הגלגולים':7,'סדר הדורות':8}
+HEB = {c:i for i,c in enumerate('אבגדהוזחטיכלמנסעפצקרשת')}
+GV = dict(zip('אבגדהוזחטיכלמנסעפצקרשת',[1,2,3,4,5,6,7,8,9,10,20,30,40,50,60,70,80,90,100,200,300,400]))
+def gnum(s): return sum(GV.get(c,0) for c in s)
+def tract_of(book):
+    b = re.sub(r'^(תלמוד ירושלמי|משנה|תוספתא) ', '', book).strip()
+    return TRI.get(b, 99), b
+# ---------- books table ----------
+BOOKS = {}; BOOKL = []
+def book_id(corpus, name, query):
+    k = (corpus, name)
+    if k not in BOOKS:
+        BOOKS[k] = len(BOOKL); BOOKL.append({'c': corpus, 'n': name, 'q': query})
+    return BOOKS[k]
+def ref_entry(co, refstr, o):
+    """returns (sortkey, bookid, display_ref, open_ref)"""
+    book = o['book']
+    if co == 'בבלי':
+        ti, b = tract_of(book); q = b
+        m = re.match(r'(\S+?)([.:])$', o['ref']); daf = gnum(m.group(1)) * 2 + (0 if m.group(2)=='.' else 1)
+        key = (CORDER[co], ti, daf, 0); disp = o['ref']
+    elif co in ('ירושלמי','משנה','תוספתא'):
+        ti, b = tract_of(book)
+        q = {'ירושלמי':'תלמוד ירושלמי ','משנה':'משנה ','תוספתא':'תוספתא '}[co] + b
+        nums = [gnum(x) for x in re.findall(r'(?:פרק|הלכה|משנה) (\S+)', o['ref'])]
+        key = (CORDER[co], ti, nums[0] if nums else 0, nums[1] if len(nums)>1 else 0)
+        disp = re.sub(r'פרק (\S+) (?:הלכה|משנה) (\S+)', r'\1, \2', o['ref'])
+    elif co in ('מדרש', 'זוהר'):
+        b = q = book; ordn = o.get('ord', 0)
+        base = 3.7 if co == 'זוהר' else (3.5 if ordn <= 7 else 4.5)
+        nums = [gnum(x) if re.fullmatch(r'[א-ת"]+', x or '') and len(x) <= 4 else 0 for x in o.get('labels', [])] + [0, 0, 0]
+        key = (base, ordn, nums[0], nums[1] * 1000 + nums[2]); disp = o['ref']
+        bid = book_id(co, b, q)
+        return (key, bid, disp, o['ref'])
+    else:
+        raise ValueError(co)
+    bid = book_id(co, b, q)
+    return (key, bid, disp, o['ref'])
+# ---------- persons ----------
+MERGE = {'רבי שמעון בן לקיש':'ריש לקיש','רבי עקיבא בן יוסף':'רבי עקיבא','רבי אליעזר בן הורקנוס':'רבי אליעזר','רבי אליעזר הגדול':'רבי אליעזר',
+         'רבי יהושע בן חנניה':'רבי יהושע','רבי יהודה הנשיא':'רבי','רבינו הקדוש':'רבי','שמעון בן עזאי':'בן עזאי','שמעון בן זומא':'בן זומא',
+         'יוסף בן יועזר':'יוסי בן יועזר','יוסף בן יוחנן':'יוסי בן יוחנן','ניתאי הארבלי':'נתאי הארבלי','רבי שמעון בן יוחי':'רבי שמעון בן יוחאי',
+         'רבי שמעון בר יוחאי':'רבי שמעון בן יוחאי','אנטיגנוס':'אנטיגנוס איש סוכו','רבי חנינא בן חמא':'רבי חנינא בר חמא','רבי חנניה בן חמא':'רבי חנינא בר חמא',
+         'רבה בר נחמני':'רבה','רב סעורם':'רב שעורים','רב ספרא בר סעודם':'רב שעורים', 'רבי חייא רובה':'רבי חייא רבה','רבי חייא רובא':'רבי חייא רבה',
+         'רבי יוסה הגלילי':'רבי יוסי הגלילי','רבי אלעזר בר אבונא':'רבי אלעזר בר אבינא','רבי אלעזר בר אבונה':'רבי אלעזר בר אבינא',
+         'רבי אליעזר בר אבינא':'רבי אלעזר בר אבינא','רבי אלעזר ברבי אבינה':'רבי אלעזר בר אבינא','רבי פנחס':'רבי פינחס'}
+DISPLAY = {'C:לוי':'לוי (האמורא)','C:רבי':'רבי יהודה הנשיא','C:רב':'רב','T:זבלון':'זבולון','T:עבד':'עובד','C:רבה':'רבה'}
+def canon(n):
+    n = re.sub(r'\s+', ' ', n).strip()
+    return MERGE.get(n, n)
+P = {}   # id -> dict
+def person(ns, name, era=None):
+    name = canon(name) if ns=='C' else name
+    pid = ns + ':' + name
+    if pid not in P:
+        P[pid] = {'id': pid, 'n': DISPLAY.get(pid, name), 'era': era, 'als': set()}
+    if era and not P[pid]['era']: P[pid]['era'] = era
+    return pid
+# patronymic title-variant merge: "שמואל בר רב יצחק" / "רב שמואל בר רב יצחק" / "רבי שמואל בר רב יצחק"
+def has_patr(n): return bool(re.search(r' (בר|בן|ברבי|בריה) ', ' '+n+' '))
+variants = collections.defaultdict(list)
+for n,c in SPEAK.items():
+    if has_patr(n):
+        core = re.sub(r'^(רבי|רב) ', '', n)
+        variants[core].append((c, n))
+for core, L in variants.items():
+    L.sort(reverse=True); best = L[0][1]
+    for c, n in L[1:]:
+        if n != best and canon(n) == n: MERGE[n] = best
+# ---------- edges ----------
+E = {}
+def edge(t, a, b, flag, refs, sh_note=None):
+    if a == b: return
+    k = (t, a, b)
+    e = E.setdefault(k, {'t': t, 'a': a, 'b': b, 'f': set(), 'r': {}, 'n': 0})
+    e['f'].add(flag)
+    for r in refs:
+        e['r'][(r[0], r[1], r[3])] = r
+    e['n'] = len(e['r'])
+COMMON = 25
+def generic(n): return SPEAK.get(n, 0) >= COMMON and not has_patr(n)
+ALLOW_KIN = {('רב שעורים','רבא'),('רב סעורם','רבא'),('רבי יונה','רבי מני'),('רב יחזקאל','רב יהודה'),('חזקיה','רבי חייא'),('אבימי בר נאזי','רבינא'),('רב יוסף בר חמא','רבא'),
+             ('רבי יונה','רבי ישמעאל')}
+ALLOW_KIN.discard(('רבי יונה','רבי ישמעאל'))
+ROLE_A = {'father':'אביו של','brother':'אחיו של','fatherinlaw':'חמיו של','soninlaw':'חתנו של','nephew':'בן אחותו של','teacher':'רבו של'}
+ROLE_B = {'father':'בנו של','brother':'אחיו של','fatherinlaw':'חתנו של','soninlaw':'חמיו של','nephew':'אחי אמו של','teacher':'תלמידו של'}
+ALLOW_PAIRS = {('רב הונא','רבה בר רב הונא'),('רב אשי','מר בר רב אשי'),('רב אשי','מר בריה דרב אשי'),('רבינא','מר בריה דרבינא'),
+               ('רבי שמעון','רבי אלעזר ברבי שמעון'),('רבי יוסי','רבי ישמעאל ברבי יוסי'),('רבי יוסי','רבי אלעזר ברבי יוסי'),
+               ('רבי יוסי','רבי מנחם ברבי יוסי'),('רבי יהודה','רבי יוסי ברבי יהודה'),('רבי חנינא','רבי חמא ברבי חנינא')}
+def kin_nodes(kind, x, y):
+    """x <kind-of> y ; generic names become their own described node, so two sages with one name never merge"""
+    cx, cy = canon(x), canon(y)
+    if (x, y) in ALLOW_KIN or (cx, cy) in ALLOW_KIN or (cx, cy) in ALLOW_PAIRS:
+        return person('C', x), person('C', y)
+    px = person('C', f'{cx} ({ROLE_A[kind]} {cy})') if generic(cx) else person('C', x)
+    py = person('C', f'{cy} ({ROLE_B[kind]} {cx})') if generic(cy) else person('C', y)
+    return px, py
+REJECT_NAMES = re.compile(r'(^|\s)(בריה|ליה|לרב|לרבי|ריש)$')
+def mkrefs(L, limit=10**9):
+    out = []
+    for x in L:
+        co, refstr, o = x[0], x[1], x[2]
+        out.append(ref_entry(co, refstr, o))
+    return out
+# 1. Talmud explicit kin
+manual_reject = {('father','רב אבא','רב בריה'),('brother','רבי יוחנן','מר בריה דרבנא לרב'),('father','רב נתן','רב הונא'),('father','רב תחליפא','רב הונא'),
+                 ('brother','רב זביד','רבי שמואל בר רב זביד')}
+disputed_pairs = set()
+from names import father_of
+SATB = {(a, b) for t, a, b, refs in RAW['edges'] if t == 'satbefore'}
+for t, a, b, refs in RAW['edges']:
+    if (t, a, b) in manual_reject or REJECT_NAMES.search(a) or REJECT_NAMES.search(b): continue
+    # "יתיב קמיה" בשני הכיוונים (שמואל ומר עוקבא, מועד קטן טז:) אינו רב ותלמיד
+    if t == 'satbefore' and (b, a) in SATB: continue
+    # "אבוה דפלוני בר פלוני": האב הוא מי שבשם
+    if t == 'father' and a.startswith('אבוה ד') and father_of(a[len('אבוה ד'):]):
+        a = father_of(a[len('אבוה ד'):])
+    disp = any(len(r) > 3 and r[3] for r in refs)
+    R = mkrefs(refs)
+    if t == 'father':
+        if a.startswith('אבוה ד'):
+            pa = person('C', a); pb = person('C', b)
+        else:
+            pa, pb = kin_nodes('father', a, b)
+        edge('parent', pa, pb, 'x' if not disp else 'd', R)
+    elif t in ('brother',):
+        pa, pb = kin_nodes('brother', a, b); edge('sibling', pa, pb, 'x' if not disp else 'd', R)
+    elif t == 'fatherinlaw':
+        pa, pb = kin_nodes('fatherinlaw', a, b); edge('inlaw', pa, pb, 'x' if not disp else 'd', R)
+    elif t == 'soninlaw':
+        pb, pa = kin_nodes('soninlaw', a, b)  # a son-in-law of b  => b father-in-law of a
+        edge('inlaw', pa, pb, 'x' if not disp else 'd', R)
+    elif t == 'nephew':
+        pb, pa = kin_nodes('nephew', a, b); edge('uncle', pa, pb, 'x' if not disp else 'd', R)
+    elif t == 'student':     # a is student of b
+        edge('teacher', person('C', b), person('C', a), 'x' if not disp else 'd', R)
+    elif t == 'teacher':
+        edge('teacher', person('C', a), person('C', b), 'x' if not disp else 'd', R)
+    elif t == 'satbefore':   # a sat before b
+        edge('teacher', person('C', b), person('C', a), 's' if not disp else 'd', R)
+    elif t == 'nameparent':
+        if SPEAK.get(a, 0) < 3: continue
+        pa, pb = kin_nodes('father', a, b)
+        edge('parent', pa, pb, 'n', R)
+    elif t == 'quotes':      # a quotes b
+        if len(refs) < 3: continue
+        edge('quote', person('C', b), person('C', a), 'q', R)
+# 2. Seder HaDorot
+SHBOOK = book_id('סדר הדורות', 'סדר הדורות', 'סדר הדורות')
+SH_CHAP = json.load(open('work/sh_otz_chap.json'))
+def sh_open(e):
+    c = SH_CHAP.get(re.sub(r'\s+', ' ', e).strip())
+    return 'סדר תנאים ואמוראים' + (', ' + c if c else '')
+SH_FIX = {('רבן גמליאל','רבי יהודה הנשיא'): ('רבן גמליאל ברבי','רבי')}
+for x in SHR:
+    e, o = x['entry'], x['other']
+    if (e, o) in SH_FIX:
+        e2, o2 = SH_FIX[(e, o)]
+        ref = ((CORDER['סדר הדורות'], 0, x['idx'], 0), SHBOOK, 'ערך ' + e, sh_open(e))
+        edge('parent', person('C', o2), person('C', e2), 'd' if x['doubt'] else 'h', [ref]); continue
+    ref = ((CORDER['סדר הדורות'], 0, x['idx'], 0), SHBOOK, 'ערך ' + e, sh_open(e))
+    flag = 'd' if x['doubt'] else 'h'
+    k = x['kind']
+    if k == 'teacher_of_entry':
+        pa, pb = kin_nodes('teacher', o, e); edge('teacher', pa, pb, flag, [ref])
+    elif k == 'entry_teacher_of':
+        pa, pb = kin_nodes('teacher', e, o); edge('teacher', pa, pb, flag, [ref])
+    elif k == 'parent_of_entry':
+        pa, pb = kin_nodes('father', o, e); edge('parent', pa, pb, flag, [ref])
+    elif k == 'entry_parent_of':
+        pa, pb = kin_nodes('father', e, o); edge('parent', pa, pb, flag, [ref])
+    elif k == 'sibling':
+        pa, pb = kin_nodes('brother', e, o); edge('sibling', pa, pb, flag, [ref])
+    elif k == 'entry_fil_of':
+        pa, pb = kin_nodes('fatherinlaw', e, o); edge('inlaw', pa, pb, flag, [ref])
+    elif k == 'uncle_of_entry':
+        pa, pb = kin_nodes('nephew', e, o); edge('uncle', pb, pa, flag, [ref])
+# 3. Tanach
+TBOOK = {}
+for t, a, b, bk, c, v, words in TAN:
+    from corpus import gem
+    bid = book_id('תנ"ך', bk, bk)
+    ref = ((1, TNI.get(bk, 99), c, v), bid, f'{gem(c)}, {gem(v)}', f'{gem(c)}:{gem(v)}')
+    edge(t, person('T', a, 'תנ"ך'), person('T', b, 'תנ"ך'), 'x', [ref])
+# 4. chain (Rambam + Avot) and family from them
+from corpus import gem
+RB = book_id('רמב"ם', 'הקדמת הרמב"ם למשנה תורה', 'משנה תורה, מסירת תורה שבעל פה')
+AV = book_id('משנה', 'אבות', 'משנה אבות')
+PROPHETS = set('משה יהושע אלעזר בן אהרן פינחס עלי שמואל הנביא דוד אחיה השילוני אליהו אלישע יהוידע הכהן זכריה בן יהוידע הושע הנביא עמוס ישעיה מיכה יואל נחום הנביא חבקוק צפניה ירמיה ברוך בן נריה עזרא'.split('|')) 
+PROPHETS = {'משה','יהושע','אלעזר בן אהרן','פינחס','עלי','שמואל הנביא','דוד','אחיה השילוני','אליהו','אלישע','יהוידע הכהן','זכריה בן יהוידע','הושע הנביא','עמוס','ישעיה','מיכה','יואל','נחום הנביא','חבקוק','צפניה','ירמיה','ברוך בן נריה','עזרא'}
+ZUGOT = {'שמעון הצדיק','אנטיגנוס איש סוכו','יוסי בן יועזר','יוסי בן יוחנן','יהושע בן פרחיה','נתאי הארבלי','יהודה בן טבאי','שמעון בן שטח','שמעיה','אבטליון','הלל','שמאי'}
+def chain_pid(n):
+    if n in PROPHETS: return person('T', n, 'תנ"ך')
+    return person('C', n, 'אנשי כנסת הגדולה והזוגות' if n in ZUGOT else None)
+for t, a, b, kind, loc, words in CHAIN + FAM:
+    if kind == 'rambam': ref = ((6, 0, loc, 0), RB, f'פסקה {gem(loc)}', '#' + str(loc + 1))
+    else: ref = ((2, TRI['אבות'], loc[0], loc[1]), AV, f'{gem(loc[0])}, {gem(loc[1])}', f'פרק {gem(loc[0])} משנה {gem(loc[1])}')
+    edge(t, chain_pid(a), chain_pid(b), 'x', [ref])
+# 5. women in Tanach
+for t, a, b, bk, c, v, words in WTAN:
+    bid = book_id('תנ"ך', bk, bk)
+    ref = ((1, TNI.get(bk, 99), c, v), bid, f'{gem(c)}, {gem(v)}', f'{gem(c)}:{gem(v)}')
+    edge(t, person('T', a, 'תנ"ך'), person('T', b, 'תנ"ך'), 'x', [ref])
+# 6. women in the Bavli
+for t, a, b, tr, daf, words in WBAVLI:
+    ref = ref_entry('בבלי', tr + ' ' + daf, {'book': tr, 'ref': daf})
+    edge(t, person('C', a), person('C', b), 'x', [ref])
+# 7. soul relations, Sha'ar HaGilgulim
+SGB = book_id('שער הגלגולים', 'שער הגלגולים', 'שער הגלגולים')
+SG_ERA = {}
+for sub, a, b, h, p, words, dbt, note in SOUL:
+    ref = ((CORDER['שער הגלגולים'], 0, h, p), SGB, f'הקדמה {gem(h)}, {gem(p)}', f'פרק {gem(h)}#{p}', note)
+    pa = person(a[0], a[2:], LATER_ERA.get(a) or ('תנ"ך' if a[0] == 'T' else None))
+    pb = person(b[0], b[2:], LATER_ERA.get(b) or ('תנ"ך' if b[0] == 'T' else None))
+    edge(sub, pa, pb, 'd' if dbt else 'x', [ref])
+# ---------- eras ----------
+TANNA_HINT = set()
+for t, a, b, kind, loc, words in CHAIN:
+    pass
+for pid, p in P.items():
+    if p['era']: continue
+    nm = pid[2:]
+    c = CORP.get(nm, {})
+    base = re.sub(r' \(.*\)$', '', nm)
+    c2 = CORP.get(base, {})
+    cc = collections.Counter(c) + collections.Counter(c2)
+    for k in ('מדרש', 'זוהר'): cc.pop(k, None)
+    tn = cc.get('משנה', 0) + cc.get('תוספתא', 0); tot = sum(cc.values())
+    if tn >= 2 and tn >= 0.2 * tot: p['era'] = 'תנאים'
+    elif tn >= 3: p['era'] = ''
+    elif sum(cc.values()) > 0: p['era'] = 'אמוראים'
+    else: p['era'] = ''
+for nm in ['רבן יוחנן בן זכאי','רבי אליעזר','רבי יהושע','רבי יוסי הכהן','רבי שמעון בן נתנאל','רבי אלעזר בן ערך','רבי עקיבא','רבי ישמעאל','רבי מאיר','רבן שמעון בן הלל','רבן גמליאל הזקן','רבן שמעון בן גמליאל הזקן','רבן גמליאל דיבנה','רבן שמעון בן גמליאל','רבי','רבי טרפון','רבי יוסי הגלילי','רבי אלעזר בן שמוע']:
+    pid = 'C:' + canon(nm)
+    if pid in P: P[pid]['era'] = 'תנאים'
+for nm in ['רב','שמואל','רבי יוחנן','ריש לקיש','רבי חנינא בר חמא','רבי ינאי','רבי הושעיה','בר קפרא','רבי חייא','רבי אפס','רבן גמליאל ברבי','רבי שמעון ברבי']:
+    pid = 'C:' + canon(nm)
+    if pid in P: P[pid]['era'] = 'דור המעבר' if nm in ('רבי חייא','רבי אפס','בר קפרא','רבן גמליאל ברבי','רבי שמעון ברבי','רבי חנינא בר חמא','רבי ינאי','רבי הושעיה') else 'אמוראים'
+# ---------- fixes after the deep check ----------
+ERANK = {'תנ"ך':0,'אנשי כנסת הגדולה והזוגות':1,'תנאים':2,'דור המעבר':3,'אמוראים':4,'גאונים':5,'ראשונים':6,'אחרונים':7}
+def er(pid): return ERANK.get(P[pid]['era'] or '')
+# 1. מי שאומר בשם חכם מאוחר ממנו הוא אמורא בשם זה ולא התנא (למשל "רבי חייא בשם רבי יוחנן" בירושלמי)
+for k in list(E):
+    e = E[k]
+    if e['t'] != 'quote': continue
+    ra, rb = er(e['a']), er(e['b'])
+    if ra is None or rb is None or ra <= rb or not e['b'].startswith('C:'): continue
+    nb = person('C', P[e['b']]['n'] + ' (אמורא בשם זה)', 'אמוראים')
+    del E[k]
+    e['b'] = nb; k2 = (e['t'], e['a'], nb)
+    if k2 in E: E[k2]['r'].update(e['r']); E[k2]['n'] = len(E[k2]['r'])
+    else: E[k2] = e
+# 2. אב או רב שנקבע לו דור מאוחר מבנו או מתלמידו: מקבל את דורו (שמות כפולים שהופרדו)
+for e in E.values():
+    if e['t'] in ('parent', 'teacher') and er(e['a']) is not None and er(e['b']) is not None and er(e['a']) > er(e['b']) and '(' in P[e['a']]['n']:
+        P[e['a']]['era'] = P[e['b']]['era']
+# 3. הכרעת הספקות (resolve.py)
+from resolve import RES, rishon_has, OTZ
+NOTE = {}
+byname = {}
+for k, e in E.items(): byname[(e['t'], P[e['a']]['n'], P[e['b']]['n'])] = k
+resolved = kept = 0
+for t, a, b, act, expl, srcs in RES:
+    k = byname.get((t, a, b))
+    if k is None: print('RES: no edge', t, a, b); continue
+    e = E[k]
+    for kind, bk, ref, words in srcs:
+        if kind == 'rishon':
+            assert rishon_has(bk, ref, words), (bk, ref)
+            bid = book_id('ראשונים', bk, OTZ[bk])
+            m = re.match(r'(\S+?)([.:])$', ref); daf = gnum(m.group(1)) * 2 + (0 if m.group(2) == '.' else 1)
+            e['r'][('R', bk, ref)] = ((5.5, TRI.get(bk.split(' על ')[-1], 99), daf, 0), bid, ref, ref)
+        elif kind == 'bavli':
+            r = ref_entry('בבלי', bk + ' ' + ref, {'book': bk, 'ref': ref}); e['r'][('B', bk, ref)] = r
+        elif kind == 'yer':
+            r = ref_entry('ירושלמי', bk + ' ' + ref, {'book': bk, 'ref': ref}); e['r'][('Y', bk, ref)] = r
+    if act == 'drop': del E[k]; resolved += 1; continue
+    if act in ('ok', 'n'):
+        e['f'] = {('x' if act == 'ok' else 'n')} | ({'h'} if 'h' in e['f'] else set()); resolved += 1
+    elif act == 'quote':
+        del E[k]; e['t'] = 'quote'; e['f'] = {'x'}
+        e['r'] = {kk: v for kk, v in e['r'].items() if kk[0] == 'B'}
+        e['a'] = person('C', 'שמואל'); E[('quote', e['a'], e['b'])] = e; k = ('quote', e['a'], e['b']); resolved += 1
+    else: kept += 1
+    e['n'] = len(e['r'])
+    NOTE[k] = ('הוכרע: ' if act in ('ok', 'n', 'quote') else 'נשאר בספק: ') + expl
+left = [k for k, e in E.items() if 'd' in e['f']]
+print('doubts resolved', resolved, 'kept with explanation', kept, 'doubtful left', len(left))
+# ---------- output ----------
+used = set()
+for e in E.values(): used.add(e['a']); used.add(e['b'])
+ids = sorted(used, key=lambda x: (x[0] != 'T', P[x]['n']))
+IX = {pid: i for i, pid in enumerate(ids)}
+ERAS = ['תנ"ך','אנשי כנסת הגדולה והזוגות','תנאים','דור המעבר','אמוראים','גאונים','ראשונים','אחרונים','']
+persons = [[P[pid]['n'], ERAS.index(P[pid]['era'] or '') if (P[pid]['era'] or '') in ERAS else len(ERAS) - 1] + ([1] if pid[2:] in WOMEN else []) for pid in ids]
+TYPES = ['parent','teacher','quote','sibling','inlaw','uncle','spouse','gilgul','ibbur','nitzotz','shoresh']
+edges = []
+for e in E.values():
+    rs = sorted(e['r'].values(), key=lambda r: r[0])
+    flags = ''.join(sorted(e['f']))
+    note = NOTE.get((e['t'], e['a'], e['b']))
+    edges.append([TYPES.index(e['t']), IX[e['a']], IX[e['b']], flags, len(rs), [[r[1], r[2], r[3]] + ([r[4]] if len(r) > 4 and r[4] else []) for r in rs[:80]]] + ([note] if note else []))
+data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL, 'edges': edges}
+json.dump(data, open('work/data.json', 'w'), ensure_ascii=False, separators=(',', ':'))
+st = collections.Counter((TYPES[e[0]], e[3]) for e in edges)
+print('persons', len(persons), 'edges', len(edges)); print(st)
+print('size', os.path.getsize('work/data.json'))

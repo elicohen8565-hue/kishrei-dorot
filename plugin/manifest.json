@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "id": "community.eli8565.kishrei-dorot",
+  "name": "קשרי דורות",
+  "version": "1.2.1",
+  "description": "אילן דורות נקי וברור: משפחה עם הנשים, רבותיו ותלמידיו, מי אמר בשם מי, וגלגולי נשמות לפי שער הגלגולים. עץ מלא, וכל קשר עם מקורות ופתיחה ישירה בספר.",
+  "author": "eli8565",
+  "entrypoint": "index.html",
+  "minAppVersion": "0.9.98",
+  "sdkVersion": "1.x",
+  "stability": "stable",
+  "permissions": [
+    "library.books.read",
+    "library.content.read",
+    "reader.open",
+    "app.open_url"
+  ],
+  "network": {
+    "enabled": false,
+    "allowlist": []
+  },
+  "contributes": {
+    "toolTab": {
+      "title": "קשרי דורות",
+      "iconName": "people_community_24_regular",
+      "defaultPinned": false
+    }
+  }
+}

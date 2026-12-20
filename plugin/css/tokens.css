@@ -1,0 +1,79 @@
+/*
+ * קשרי דורות: ערכי ברירת מחדל למשתנים, עד שאוצריא שולחת את ערכת הנושא שלה (js/theme.js מחליף אותם).
+ * בקובץ הזה יש רק הגדרות של משתנים.
+ */
+:root {
+  color-scheme: light;
+  --color-primary: #7c5635;
+  --color-on-primary: #ffffff;
+  --color-primary-container: #ffdcc2;
+  --color-on-primary-container: #2e1500;
+  --color-secondary: #8a4f7d;
+  --color-on-secondary: #ffffff;
+  --color-secondary-container: #ffdcc7;
+  --color-on-secondary-container: #2a170a;
+  --color-tertiary: #5f6135;
+  --color-on-tertiary: #ffffff;
+  --color-tertiary-container: #e4e6ae;
+  --color-on-tertiary-container: #1b1d00;
+  --color-surface: #fff8f5;
+  --color-on-surface: #221a15;
+  --color-on-surface-variant: #52443c;
+  --color-surface-container-lowest: #ffffff;
+  --color-surface-container-low: #fff1ea;
+  --color-surface-container: #fceae0;
+  --color-surface-container-high: #f6e4da;
+  --color-surface-container-highest: #f0dfd5;
+  --color-error: #ba1a1a;
+  --color-on-error: #ffffff;
+  --color-error-container: #ffdad6;
+  --color-on-error-container: #410002;
+  --color-outline: #85746a;
+  --color-outline-variant: #d7c3b8;
+  --color-inverse-surface: #382e29;
+  --color-on-inverse-surface: #ffede4;
+  --color-inverse-primary: #f0bc95;
+  --color-shadow: #000000;
+  --color-scrim: #000000;
+  --color-surface-tint: #7c5635;
+
+  --radius: 8px;
+  --space-2xs: 2px;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-smd: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 32px;
+  --top-bar-height: 56px;
+  --field-height: 48px;
+  --tap-target: 40px;
+
+  --font-ui: system-ui, "Segoe UI", "Noto Sans Hebrew", sans-serif;
+  --text-headline: 22px;
+  --text-title: 18px;
+  --text-section: 16px;
+  --text-body: 16px;
+  --text-body-sm: 14px;
+  --text-meta: 12px;
+  --text-micro: 11px;
+
+  --surface-reader: var(--color-surface);
+  --surface-panel: var(--color-surface-container-low);
+  --surface-card: var(--color-surface-container-lowest);
+  --surface-top-bar: var(--color-surface-container-high);
+  --surface-region-border: transparent;
+  --surface-warning: var(--color-tertiary);
+  --surface-on-warning: var(--color-on-tertiary);
+  --surface-warning-container: var(--color-tertiary-container);
+  --surface-on-warning-container: var(--color-on-tertiary-container);
+
+  --state-hover: color-mix(in srgb, var(--color-on-surface) 8%, transparent);
+  --state-pressed: color-mix(in srgb, var(--color-on-surface) 12%, transparent);
+  --disabled-fg: color-mix(in srgb, var(--color-on-surface) 38%, transparent);
+  --focus-ring: 2px solid var(--color-primary);
+  --shadow-floating: 0 2px 10px color-mix(in srgb, var(--color-shadow) 22%, transparent);
+}
+@media (pointer: coarse) {
+  :root { --tap-target: 48px; }
+}

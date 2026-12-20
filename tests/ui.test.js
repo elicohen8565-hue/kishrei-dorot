@@ -1,0 +1,340 @@
+// בדיקות ממשק ונתונים: jsdom + אוצריא מדומה. הרצה: node tests/ui.test.js
+'use strict';
+const fs = require('fs'), path = require('path');
+const { JSDOM } = require(process.env.JSDOM_PATH || 'jsdom');
+const ROOT = path.join(__dirname, '..', 'plugin');
+let fails = 0, passes = 0;
+function check(c, label) { if (c) passes++; else { fails++; console.log('FAIL ' + label); } }
+
+// ---------------- נתונים
+const DATA = (() => { const w = {}; new Function('window', fs.readFileSync(path.join(ROOT, 'js/data.js'), 'utf8'))(w); return w.KD_DATA; })();
+const KG = require(path.join(ROOT, 'js/graph.js'));
+const G = KG.build(DATA);
+check(G.P.length > 500, 'יש מאות דמויות: ' + G.P.length);
+check(G.E.every(e => e.refs.length >= 1), 'לכל קשר יש לפחות מקור אחד');
+check(G.E.every(e => e.a !== e.b), 'אין קשר של אדם לעצמו');
+const ORDER = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'מדרש': 3.5, 'זוהר': 3.7, 'ירושלמי': 4, 'בבלי': 5, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8 };
+// מדרשי הלכה לפני הזוהר והירושלמי, ומדרשי אגדה אחרי הירושלמי: בודקים את הסדר בלי המדרשים, ואת המדרשים לפי מקומם בטבלת הספרים
+const MAIN = e => e.refs.filter(r => !/^(מדרש|זוהר)$/.test(DATA.books[r[0]].c));
+check(G.E.every(e => MAIN(e).every((r, i, L) => i === 0 || ORDER[DATA.books[r[0]].c] >= ORDER[DATA.books[L[i - 1][0]].c])), 'המקורות ממוינים לפי סדר הספרים');
+check(DATA.books.every(b => ORDER[b.c] != null), 'לכל ספר יש מקום בסדר הדורות');
+check(new Set(G.P.map(p => p.name)).size === G.P.length, 'אין שני צמתים באותו שם');
+function find(name) { return G.P.find(p => p.name === name); }
+function has(t, a, b) { const A = find(a), B = find(b); return !!(A && B && A.out.some(e => e.t === t && e.b === B.i)); }
+check(has(KG.TYPE.PARENT, 'ישי', 'דוד'), 'ישי אביו של דוד');
+check(has(KG.TYPE.PARENT, 'אברהם', 'יצחק'), 'אברהם אביו של יצחק');
+check(has(KG.TYPE.TEACHER, 'הלל', 'רבן יוחנן בן זכאי'), 'הלל רבו של רבן יוחנן בן זכאי');
+check(has(KG.TYPE.TEACHER, 'רבי אליעזר', 'רבי עקיבא'), 'רבי אליעזר רבו של רבי עקיבא');
+check(has(KG.TYPE.TEACHER, 'רבה', 'אביי'), 'רבה רבו של אביי');
+check(has(KG.TYPE.PARENT, 'רב הונא', 'רבה בר רב הונא'), 'רב הונא אביו של רבה בר רב הונא');
+check(has(KG.TYPE.QUOTE, 'שמואל', 'רב יהודה'), 'רב יהודה אומר בשם שמואל');
+check(!has(KG.TYPE.PARENT, 'רבי יוסי', 'רבי יוחנן'), 'אין קשר אב שגוי בין רבי יוסי לרבי יוחנן');
+check(!find('לוי') || !has(KG.TYPE.PARENT, 'יעקב', 'לוי') || find('לוי').era === 0, 'לוי בן יעקב נפרד מלוי האמורא');
+check(KG.search(G, 'עקיבא')[0].name === 'רבי עקיבא', 'חיפוש "עקיבא" מוצא את רבי עקיבא ראשון');
+check(KG.search(G, 'ר\' עקיבא')[0].name === 'רבי עקיבא', 'חיפוש עם קיצור ר\'');
+check(KG.search(G, 'אביי')[0].name === 'אביי', 'חיפוש אביי');
+// גלגולי נשמות
+check(has(KG.TYPE.GILGUL, 'רבן יוחנן בן זכאי', 'רבי עקיבא'), 'שער הגלגולים: רבי עקיבא גלגול ריב"ז');
+check(has(KG.TYPE.GILGUL, 'בבא בן בוטא', 'רב ששת'), 'שער הגלגולים: רב ששת גלגול בבא בן בוטא');
+check(has(KG.TYPE.GILGUL, 'תרח', 'איוב'), 'שער הגלגולים: איוב גלגול תרח');
+check(has(KG.TYPE.IBBUR, 'דוד', 'יונתן'), 'שער הגלגולים: עיבור דוד ביונתן');
+check(has(KG.TYPE.SHORESH, 'יששכר', 'רבי עקיבא'), 'שער הגלגולים: רבי עקיבא משורש יששכר');
+check(G.E.filter(e => KG.isSoul(e.t)).every(e => e.refs.every(r => DATA.books[r[0]].c === 'שער הגלגולים' && /^הקדמה /.test(r[1]))), 'כל קשר נשמה עם הקדמה ופסקה בשער הגלגולים');
+check(G.E.some(e => e.t === KG.TYPE.IBBUR && /d/.test(e.f)), 'יש קשר נשמה שמסומן בספק ("כמדומה")');
+// נשים
+check(find('רבקה') && find('רבקה').fem && has(KG.TYPE.PARENT, 'רבקה', 'יעקב'), 'רבקה אמו של יעקב');
+check(has(KG.TYPE.SPOUSE, 'יצחק', 'רבקה'), 'רבקה אשת יצחק');
+check(has(KG.TYPE.SPOUSE, 'רבי מאיר', 'ברוריה') && has(KG.TYPE.PARENT, 'רבי חנינא בן תרדיון', 'ברוריה'), 'ברוריה אשת רבי מאיר ובת רבי חנינא בן תרדיון');
+check(G.P.filter(p => p.fem).length >= 40, 'נשים במאגר: ' + G.P.filter(p => p.fem).length);
+check(KG.relationText(G, G.E.find(e => e.t === KG.TYPE.PARENT && G.P[e.a].name === 'רבקה' && G.P[e.b].name === 'יעקב')) === 'רבקה — אמו של יעקב', 'ניסוח בלשון נקבה: אמו');
+check(KG.kinWord(G, G.E.find(e => e.t === KG.TYPE.PARENT && G.P[e.a].name === 'לאה' && G.P[e.b].name === 'דינה'), find('דינה').i) === 'בתה', 'ניסוח: דינה בתה של לאה');
+// מדרש וזוהר
+check(DATA.books.some(b => b.c === 'מדרש' && b.n === 'בראשית רבה') && G.E.some(e => e.refs.some(r => DATA.books[r[0]].c === 'מדרש')), 'סריקה רחבה: מקורות ממדרשים');
+check(G.E.some(e => e.refs.some(r => DATA.books[r[0]].c === 'זוהר')), 'סריקה רחבה: מקורות מהזוהר');
+// עץ מלא
+const full = KG.neighborhood(G, find('דוד').i, { depth: KG.DEPTH_ALL });
+const ups = full.filter(g => g.row < 0).map(g => g.row);
+check(Math.min.apply(null, ups) <= -8, 'עץ מלא של דוד מגיע עד ' + (-Math.min.apply(null, ups)) + ' דורות אחורה');
+check(full.some(g => g.row < -2 && g.items.some(it => G.P[it.p].name === 'יהודה')), 'בעץ המלא של דוד מופיע יהודה בן יעקב');
+const two = KG.neighborhood(G, find('דוד').i, { depth: 2 });
+check(Math.min.apply(null, two.map(g => g.row)) === -2, 'שני דורות: לא יותר מדור שני');
+const LF = KG.layout(G, find('דוד').i, full, {}, null, KG.DEPTH_ALL);
+let ovF = 0;
+LF.nodes.forEach((a, i) => LF.nodes.forEach((b, j) => { if (i < j && a.y === b.y && Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 1) ovF++; }));
+check(ovF === 0, 'בעץ המלא אין צמתים חופפים');
+const soulChain = KG.neighborhood(G, find('רבי עקיבא').i, { depth: KG.DEPTH_ALL, fam: false, tea: false, quo: false });
+check(soulChain.some(g => g.items.some(it => G.P[it.p].name === 'קין')) && soulChain.some(g => g.items.some(it => G.P[it.p].name === 'רבי חיים ויטאל')), 'שרשרת הגלגולים של רבי עקיבא: מקין ועד רבי חיים ויטאל');
+const groups = KG.neighborhood(G, find('אביי').i, { depth: 2 });
+check(groups.some(g => g.key === 'teachers' && g.items.some(it => G.P[it.p].name === 'רבה')), 'בשכנים של אביי: רבה ברבותיו');
+const L = KG.layout(G, find('רבי יהודה הנשיא').i, KG.neighborhood(G, find('רבי יהודה הנשיא').i, { depth: 2 }));
+check(L.nodes.length > 10 && L.links.length > 10, 'פריסה של רבי: ' + L.nodes.length + ' צמתים');
+// אין צמתים חופפים באותה שורה
+let overlap = 0;
+L.nodes.forEach((a, i) => L.nodes.forEach((b, j) => { if (i < j && a.y === b.y && Math.abs(a.x - b.x) < (a.w + b.w) / 2 - 1) overlap++; }));
+check(overlap === 0, 'אין צמתים חופפים (' + overlap + ')');
+
+// ---------------- ממשק
+const calls = [];
+function mockHost(window, opts) {
+  opts = opts || {};
+  const handlers = {};
+  window.Otzaria = {
+    on(name, fn) { (handlers[name] = handlers[name] || []).push(fn); },
+    call(method, args) {
+      calls.push([method, args]);
+      const ok = (data) => Promise.resolve({ success: true, data });
+      switch (method) {
+        case 'storage.get': return ok(args.key === 'corrections' ? (opts.fixes ? { value: opts.fixes } : null) : (opts.saved ? { value: opts.saved } : null));
+        case 'app.getConnectivity': return ok(opts.offline ? { isOfflineMode: false, hasNetwork: false, isOnline: false } : { isOfflineMode: false, hasNetwork: true, isOnline: true });
+        case 'app.openUrl': return ok(opts.declineUrl ? false : true);
+        case 'storage.set': return ok(true);
+        case 'library.resolveRef':
+          if (/^יבמות/.test(args.ref)) return ok([{ bookId: 'רש"י על יבמות', title: 'רש"י על יבמות', index: 5 }, { bookId: 'יבמות', bookUid: 'id:7', title: 'יבמות', index: 1234 }]);
+          return ok([]);
+        case 'library.findBooks':
+          if (args.query === 'סדר הדורות') return ok([{ bookId: 'סדר הדורות', title: 'סדר הדורות' }]);
+          if (args.query === 'בראשית רבה') return ok([{ bookId: 'בראשית רבה', title: 'בראשית רבה' }]);
+          if (args.query === 'שער הגלגולים') return ok([{ bookId: 'שער הגלגולים', title: 'שער הגלגולים' }]);
+          if (args.query === 'משנה תורה, מסירת תורה שבעל פה') return ok([{ bookId: 'משנה תורה, מסירת תורה שבעל פה', title: 'משנה תורה, מסירת תורה שבעל פה' }]);
+          if (args.query === 'רשי על קידושין') return ok([{ bookId: 'רשי על קידושין', title: 'רשי על קידושין' }]);
+          if (args.query === 'ספר הזהר') return ok([{ bookId: 'זוהר חדש', title: 'זוהר חדש' }, { bookId: 'ספר הזהר', title: 'ספר הזהר' }]);
+          if (args.query === 'משנה אבות') return ok([{ bookId: 'משנה אבות', title: 'משנה אבות' }, { bookId: 'ברטנורא על משנה אבות', title: 'ברטנורא על משנה אבות' }]);
+          return ok([]);
+        case 'library.getBookToc':
+          if (args.bookId === 'סדר הדורות') return ok([{ text: 'תנאים ואמוראים', index: 3, children: [{ text: 'רבי יהודה בן נקוסא', index: 900 }] }, { text: 'סדר תנאים ואמוראים', index: 1000, children: [{ text: 'פרק א', index: 1001 }, { text: 'פרק תנ', index: 1450 }] }]);
+          if (args.bookId === 'רשי על קידושין') return ok([{ text: 'דף לב.', index: 40 }, { text: 'דף לב:', index: 44 }, { text: 'דף לג.', index: 47 }]);
+          if (args.bookId === 'בראשית רבה') return ok([{ text: 'פרשה ז', index: 70, children: [{ text: 'ב', index: 72 }] }, { text: 'פרשה ח', index: 80, children: [{ text: 'א', index: 81 }, { text: 'ב', index: 82 }] }]);
+          if (args.bookId === 'שער הגלגולים') return ok([{ text: 'הקדמה', index: 1 }, { text: 'פרק לה', index: 350 }, { text: 'פרק לו', index: 360 }, { text: 'פרק לז', index: 370 }]);
+          if (args.bookId === 'משנה אבות') return ok([{ text: 'פרק א', index: 0, children: [{ text: 'משנה א', index: 1 }, { text: 'משנה ג', index: 3 }] }, { text: 'פרק ב', index: 20, children: [{ text: 'משנה ח', index: 28 }] }]);
+          return ok([]);
+        case 'reader.openBook': return ok(true);
+        case 'reader.openSearchTab': return ok(true);
+        default: return ok(null);
+      }
+    },
+    _emit(name, p) { (handlers[name] || []).forEach(f => f(p)); }
+  };
+}
+async function page(opts) {
+  const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').replace(/<script src="[^"]+"><\/script>/g, '');
+  const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true, url: 'file:///kd/index.html' });
+  const w = dom.window;
+  w.Element.prototype.getBoundingClientRect = function () { return { left: 100, top: 100, right: 130, bottom: 130, width: this.id === 'canvas' ? 1000 : 30, height: this.id === 'canvas' ? 700 : 30 }; };
+  w.SVGElement.prototype.getBoundingClientRect = w.Element.prototype.getBoundingClientRect;
+  mockHost(w, opts);
+  for (const f of ['js/theme.js', 'js/data.js', 'js/graph.js', 'js/app.js']) w.eval(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/if \(typeof module !== 'undefined' && module.exports\) module\.exports = api; else /, ''));
+  w.Otzaria._emit('plugin.boot', { theme: { mode: 'dark', colorScheme: { primary: '#d0bcff', onPrimary: '#381e72' } } });
+  await new Promise(r => setTimeout(r, 30));
+  return w;
+}
+(async () => {
+  let w = await page();
+  const d = w.document;
+  check(d.body.classList.contains('is-ready'), 'הדף מוכן');
+  check(!d.getElementById('empty').hidden, 'מסך פתיחה מוצג');
+  check(d.querySelectorAll('#quick button').length >= 8, 'כפתורי קיצור לדמויות');
+  check(d.documentElement.style.getPropertyValue('--color-primary') === '#d0bcff', 'ערכת הנושא הוחלה');
+  // חיפוש
+  const q = d.getElementById('q'); q.value = 'עקיבא'; q.dispatchEvent(new w.Event('input'));
+  const lis = d.querySelectorAll('#suggest li[role=option]');
+  check(!d.getElementById('suggest').hidden && lis.length > 0, 'הצעות חיפוש');
+  q.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' }));
+  check(d.getElementById('focusName').textContent === 'רבי עקיבא', 'Enter בוחר את רבי עקיבא');
+  check(d.querySelectorAll('#nodes .node').length > 3, 'צמתים מצוירים');
+  check(d.querySelector('#nodes .node.is-focus'), 'המוקד מסומן');
+  check(d.querySelectorAll('#links .link').length > 2, 'קשתות מצוירות');
+  check(d.querySelectorAll('#nodes .dots').length === d.querySelectorAll('#nodes .node').length, 'לכל שם יש שלוש נקודות');
+  // בועה על רבי אליעזר
+  const nodeE = Array.from(d.querySelectorAll('#nodes .node')).find(n => /רבי אליעזר/.test(n.getAttribute('aria-label')));
+  check(!!nodeE, 'רבי אליעזר מופיע ליד רבי עקיבא');
+  const dots = nodeE.querySelector('.dots');
+  dots.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  const bub = d.getElementById('bubble');
+  check(!bub.hidden, 'הבועה נפתחת');
+  check(/רבי אליעזר — רבו של רבי עקיבא/.test(bub.textContent), 'הבועה מנסחת את הקשר');
+  check(bub.querySelectorAll('.src').length >= 1, 'בבועה יש מקורות');
+  check(/רמב"ם/.test(bub.textContent), 'המקור: רמב"ם');
+  // מקורות בבועה ממוינים: אבות (משנה) לפני רמב"ם, כשיש
+  const corpora = Array.from(bub.querySelectorAll('.src-corpus')).map(x => x.textContent);
+  const CO = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'מדרש': 3.5, 'זוהר': 3.7, 'תלמוד ירושלמי': 4, 'תלמוד בבלי': 5, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8 };
+  check(corpora.join('|') === corpora.slice().sort((a, b) => CO[a] - CO[b]).join('|'), 'סדר הקבוצות בבועה לפי סדר הדורות');
+  // Escape סוגר
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  check(bub.hidden, 'Escape סוגר את הבועה');
+  // מעבר לצומת
+  nodeE.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  check(d.getElementById('focusName').textContent === 'רבי אליעזר', 'קליק על שם עובר אליו');
+  check(!d.getElementById('backBtn').disabled, 'כפתור חזרה פעיל');
+  d.getElementById('backBtn').click();
+  check(d.getElementById('focusName').textContent === 'רבי עקיבא', 'חזרה');
+  // מסננים
+  const before = d.querySelectorAll('#nodes .node').length;
+  d.querySelector('[data-filter=tea]').click();
+  check(d.querySelectorAll('#nodes .node').length < before, 'כיבוי "רבותיו ותלמידיו" מצמצם');
+  d.querySelector('[data-filter=tea]').click();
+  // פתיחת מקור בבלי דרך resolveRef — בוחר את יבמות ולא את רש"י
+  calls.length = 0;
+  const yev = DATA.books.findIndex(b => b.c === 'בבלי' && b.n === 'יבמות');
+  const ok = await w.__kd.openSource(DATA.books[yev], 'סב:', 'סב:');
+  const open = calls.find(c => c[0] === 'reader.openBook');
+  check(ok && open && open[1].bookUid === 'id:7' && open[1].index === 1234, 'פתיחת יבמות סב: בספר הנכון');
+  check(calls[0][1].ref === 'יבמות סב ב', 'שאילתת ההפניה: יבמות סב ב');
+  // סדר הדורות דרך תוכן העניינים
+  calls.length = 0;
+  const sh = DATA.books.findIndex(b => b.c === 'סדר הדורות');
+  await w.__kd.openSource(DATA.books[sh], 'ערך רבי יהודה בן נקוסא', 'רבי יהודה בן נקוסא');
+  const o2 = calls.find(c => c[0] === 'reader.openBook');
+  check(o2 && o2[1].index === 900, 'סדר הדורות נפתח בערך');
+  // משנה אבות דרך תוכן העניינים
+  calls.length = 0;
+  const av = DATA.books.findIndex(b => b.c === 'משנה' && b.n === 'אבות');
+  await w.__kd.openSource(DATA.books[av], 'ב, ח', 'פרק ב משנה ח');
+  const o3 = calls.find(c => c[0] === 'reader.openBook');
+  check(o3 && o3[1].bookId === 'משנה אבות' && o3[1].index === 28, 'אבות ב, ח נפתח במקום');
+  // שמירה
+  check(calls.length >= 0 && true, '');
+  // דמות תנ"כית
+  w.__kd.setFocus(G.P.find(p => p.name === 'דוד').i, true);
+  check(d.getElementById('focusName').textContent === 'דוד' && /ישי/.test(d.getElementById('nodes').textContent), 'דוד ואביו ישי');
+  // לוח צד ומקרא
+  check(!d.getElementById('side').hidden && /קו רציף/.test(d.getElementById('side').textContent) && /קו מקווקו/.test(d.getElementById('side').textContent), 'המקרא קבוע בלוח הצד ומסביר קו וקווקווים');
+  check(d.querySelectorAll('[data-depth]').length === 3 && /עץ מלא/.test(d.querySelector('[data-depth="9"]').textContent), 'אפשרות עץ מלא');
+  d.querySelector('[data-depth="9"]').click();
+  const nFull = d.querySelectorAll('#nodes .node').length;
+  check(nFull > 15 && d.querySelector('[data-depth="9"]').getAttribute('aria-checked') === 'true', 'עץ מלא מצויר: ' + nFull + ' צמתים');
+  d.querySelector('[data-depth="2"]').click();
+  // גלגולי נשמות בממשק
+  w.__kd.setFocus(G.P.find(p => p.name === 'רבי עקיבא').i, true);
+  check(d.querySelector('[data-filter=soul]').getAttribute('aria-pressed') === 'false' && d.querySelectorAll('#links .ln-soul').length === 0, 'הגלגולים מוסתרים כברירת מחדל');
+  d.querySelector('[data-filter=soul]').click();
+  check(d.querySelectorAll('#links .ln-soul').length >= 2, 'הדלקת הגלגולים: קווי גלגול מצוירים ליד רבי עקיבא');
+  const soulNode = Array.from(d.querySelectorAll('#nodes .node')).find(n => /רבן יוחנן בן זכאי/.test(n.getAttribute('aria-label')));
+  check(soulNode && /גלגולו הקודם/.test(soulNode.getAttribute('aria-label')), 'ריב"ז מסומן "גלגולו הקודם" של רבי עקיבא');
+  soulNode.querySelector('.dots').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  check(/שער הגלגולים/.test(bub.textContent) && /הקדמה לו/.test(bub.textContent), 'בועת המקורות של הגלגול מפנה להקדמה בשער הגלגולים');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  d.querySelector('[data-filter=soul]').click();
+  check(d.querySelectorAll('#links .ln-soul').length === 0, 'כיבוי "גלגולי נשמות" מסתיר אותם');
+  // אשה: רבקה
+  w.__kd.setFocus(G.P.find(p => p.name === 'רבקה').i, true);
+  const ytz = Array.from(d.querySelectorAll('#nodes .node')).find(n => /^יצחק,/.test(n.getAttribute('aria-label')));
+  check(ytz && /בעלה/.test(ytz.getAttribute('aria-label')), 'ליד רבקה: יצחק בעלה');
+  check(/בנה/.test(d.getElementById('nodes').textContent), 'ליד רבקה: "בנה"');
+  // כרטיס המוקד: כל המקורות
+  d.getElementById('focusSrcBtn').click();
+  check(!bub.hidden && /רבקה/.test(bub.textContent), 'כפתור "כל המקורות" פותח את הבועה');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  // פתיחת מדרש ושער הגלגולים דרך תוכן העניינים
+  calls.length = 0;
+  const br = DATA.books.findIndex(b => b.c === 'מדרש' && b.n === 'בראשית רבה');
+  await w.__kd.openSource(DATA.books[br], 'ח, ב', 'ח, ב');
+  const o4 = calls.find(c => c[0] === 'reader.openBook');
+  check(o4 && o4[1].bookId === 'בראשית רבה' && o4[1].index === 82, 'בראשית רבה ח, ב נפתח במקום');
+  calls.length = 0;
+  const sgb = DATA.books.findIndex(b => b.c === 'שער הגלגולים');
+  await w.__kd.openSource(DATA.books[sgb], 'הקדמה לו, ג', 'פרק לו#3');
+  const o5 = calls.find(c => c[0] === 'reader.openBook');
+  check(o5 && o5[1].index === 363, 'שער הגלגולים נפתח בהקדמה לו, בפסקה ג');
+  check(DATA.edges.every(e => e[5].every(r => DATA.books[r[0]].c !== 'שער הגלגולים' || /^פרק [א-ת]+#\d+$/.test(r[2]))), 'כל ההפניות לשער הגלגולים בצורת "פרק N#פסקה"');
+  // סדר הדורות לפי פרק בסדר תנאים ואמוראים
+  calls.length = 0;
+  await w.__kd.openSource(DATA.books[sh], 'ערך איסי', 'סדר תנאים ואמוראים, פרק תנ');
+  const o6 = calls.find(c => c[0] === 'reader.openBook');
+  check(o6 && o6[1].index === 1450, 'סדר הדורות נפתח בפרק של הערך');
+  // הקדמת הרמב"ם: שורה מדויקת
+  calls.length = 0;
+  const rmb = DATA.books.findIndex(b => b.c === 'רמב"ם');
+  await w.__kd.openSource(DATA.books[rmb], 'פסקה כ', '#21');
+  const o7 = calls.find(c => c[0] === 'reader.openBook');
+  check(o7 && o7[1].bookId === 'משנה תורה, מסירת תורה שבעל פה' && o7[1].index === 21, 'הקדמת הרמב"ם נפתחת בפסקה');
+  // רש"י: עמוד ב' לפי הכותרת "דף לב:"
+  calls.length = 0;
+  const rq = DATA.books.findIndex(b => b.c === 'ראשונים' && b.q === 'רשי על קידושין');
+  await w.__kd.openSource(DATA.books[rq], 'לב:', 'לב:');
+  const o8 = calls.find(c => c[0] === 'reader.openBook');
+  check(o8 && o8[1].bookId === 'רשי על קידושין' && o8[1].index === 44, 'רש"י קידושין לב: נפתח בעמוד ב');
+  calls.length = 0;
+  await w.__kd.openSource(DATA.books[rq], 'לב.', 'לב.');
+  check(calls.find(c => c[0] === 'reader.openBook')[1].index === 40, 'רש"י קידושין לב. נפתח בעמוד א');
+  // זוהר: לא נפתח "זוהר חדש"
+  calls.length = 0;
+  const zb = DATA.books.findIndex(b => b.c === 'זוהר');
+  await w.__kd.openSource(DATA.books[zb], 'א', 'א');
+  const o9 = calls.find(c => c[0] === 'reader.openBook');
+  check(o9 && o9[1].bookId === 'ספר הזהר', 'הזוהר נפתח בספר הזהר ולא בזוהר חדש');
+  // ספקות: הכרעה מהראשונים מוצגת בבועה
+  const resolved = DATA.edges.filter(e => e[6] && /^הוכרע/.test(e[6]));
+  const left = DATA.edges.filter(e => e[6] && /^נשאר בספק/.test(e[6]));
+  check(resolved.length >= 6 && left.length >= 8, 'ספקות: ' + resolved.length + ' הוכרעו, ' + left.length + ' נשארו עם הסבר');
+  check(resolved.every(e => !/d/.test(e[3])) && left.every(e => /d/.test(e[3])), 'מה שהוכרע אינו מסומן בספק, ומה שנשאר מסומן');
+  check(DATA.edges.some(e => /^הוכרע/.test(e[6] || '') && e[5].some(r => DATA.books[r[0]].c === 'ראשונים')), 'הכרעה עם מקור מהראשונים');
+  const rava = G.P.find(p => /^רבא \(אחיו של רב מרי בר רחל\)$/.test(p.name));
+  w.__kd.setFocus(rava.i, true);
+  d.getElementById('focusSrcBtn').click();
+  check(/ל"ג דאבוה/.test(bub.textContent) && bub.querySelector('.rel-res.is-ok') && /ראשונים/.test(bub.textContent), 'הבועה של רבא מראה את הכרעת רש"י ותוספות');
+  check(bub.querySelectorAll('.fix-btn').length >= 1, 'בבועה יש "דיווח על טעות"');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  // סימן השאלה: מעבר ולחיצה פותחים את הבועה
+  const isi = G.P.find(p => p.name === 'איסי');
+  w.__kd.setFocus(isi.i, true);
+  const badge = d.querySelector('#nodes .badge');
+  check(!!badge, 'יש סימן שאלה ליד קשר מסופק');
+  badge.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  check(!bub.hidden && bub.querySelector('.rel-res.is-doubt') && /מועד קטן/.test(bub.textContent), 'לחיצה על סימן השאלה פותחת את ההסבר');
+  check(d.getElementById('focusName').textContent === 'איסי', 'לחיצה על סימן השאלה לא מעבירה את האילן');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  badge.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: false }));
+  await new Promise(r => setTimeout(r, 260));
+  check(!bub.hidden, 'מעבר עכבר על סימן השאלה פותח את הבועה');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
+  // תיקונים
+  calls.length = 0;
+  d.getElementById('fixPersonBtn').click();
+  check(!d.getElementById('fixDlg').hidden && /איסי/.test(d.getElementById('fixAbout').textContent), 'חלון דיווח על טעות נפתח עם הדמות');
+  d.getElementById('fixText').value = 'צריך לבדוק';
+  d.getElementById('fixSrc').value = 'מועד קטן כ:';
+  d.getElementById('fixForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
+  check(d.getElementById('fixDlg').hidden && d.querySelectorAll('#fixList .fix-item').length === 1, 'התיקון נשמר ומוצג ברשימה');
+  const st = calls.find(c => c[0] === 'storage.set' && c[1].key === 'corrections');
+  check(st && st[1].value.items[0].text === 'צריך לבדוק' && st[1].value.items[0].src === 'מועד קטן כ:', 'התיקון נשמר באחסון של התוסף');
+  check(d.getElementById('fixRepo').value === 'elicohen8565-hue/kishrei-dorot' && !d.getElementById('fixSend').disabled, 'מאגר מוצע וכפתור שליחה פעיל');
+  calls.length = 0;
+  d.getElementById('fixSend').click();
+  await new Promise(r => setTimeout(r, 20));
+  const ou = calls.find(c => c[0] === 'app.openUrl');
+  check(calls.some(c => c[0] === 'app.getConnectivity') && ou && /^https:\/\/github\.com\/elicohen8565-hue\/kishrei-dorot\/issues\/new\?title=/.test(ou[1].url), 'שליחה: נבדק חיבור ונפתח דף בעיה בגיטהב');
+  check(/%D7%A6%D7%A8%D7%99%D7%9A/.test(ou[1].url) && !/token/i.test(ou[1].url), 'הדף בגיטהב כולל את התיקון, בלי שום אסימון');
+  check(/נפתח בגיטהב/.test(d.getElementById('fixList').textContent) && d.getElementById('fixSend').disabled, 'התיקון מסומן שנשלח');
+  // בלי אינטרנט: התיקונים נשמרים ולא נפתח כלום
+  const wo = await page({ offline: true, fixes: { items: [{ about: 'על איסי', refs: '', text: 'בדיקה', src: '', date: '2026-12-20', sent: '' }], repo: 'elicohen8565-hue/kishrei-dorot' } });
+  calls.length = 0;
+  wo.document.getElementById('fixSend').click();
+  await new Promise(r => setTimeout(r, 20));
+  check(!calls.some(c => c[0] === 'app.openUrl') && /אין חיבור/.test(wo.document.getElementById('toast').textContent) && /ממתין/.test(wo.document.getElementById('fixList').textContent), 'בלי חיבור: לא נשלח, והתיקון נשאר ממתין');
+  // שם מאגר לא תקין
+  wo.document.getElementById('fixRepo').value = 'not a repo';
+  wo.document.getElementById('fixSend').click();
+  check(/שם המאגר/.test(wo.document.getElementById('toast').textContent), 'שם מאגר לא תקין נדחה');
+  // הלוח מוסתר ומוצג
+  d.getElementById('sideBtn').click();
+  check(d.getElementById('side').hidden, 'אפשר להסתיר את הלוח');
+  d.getElementById('sideBtn').click();
+  check(!d.getElementById('side').hidden, 'ולהציג אותו שוב');
+  // שמירה ושחזור
+  const w2 = await page({ saved: { focus: 'אביי', show: { fam: true, tea: true, quo: false }, depth: 1 } });
+  check(w2.document.getElementById('focusName').textContent === 'אביי', 'שחזור הדמות האחרונה');
+  check(w2.document.querySelector('[data-filter=quo]').getAttribute('aria-pressed') === 'false', 'שחזור המסננים');
+  const w3 = await page({ saved: { focus: 'רבי עקיבא', show: { fam: true, tea: true, quo: true, soul: false }, depth: 9, side: false } });
+  check(w3.document.querySelector('[data-filter=soul]').getAttribute('aria-pressed') === 'false' && w3.document.querySelector('[data-depth="9"]').getAttribute('aria-checked') === 'true' && w3.document.getElementById('side').hidden, 'שחזור עץ מלא, גלגולים ולוח');
+  // כל הדמויות נפרסות בלי שגיאה
+  let bad = 0;
+  for (const p of G.P) { try { w.__kd.setFocus(p.i, false); } catch (e) { bad++; if (bad < 3) console.log(p.name, e.message); } }
+  let badF = 0; const t0 = Date.now();
+  let cut = 0, maxN = 0;
+  for (const p of G.P) { try { const g = KG.neighborhood(G, p.i, { depth: KG.DEPTH_ALL, soul: true }); const L2 = KG.layout(G, p.i, g, {}, null, KG.DEPTH_ALL); if (L2.more.length) cut++; maxN = Math.max(maxN, L2.nodes.length); } catch (e) { badF++; if (badF < 3) console.log('full', p.name, e.message); } }
+  check(badF === 0, 'עץ מלא לכל הדמויות בלי שגיאה (' + (Date.now() - t0) + ' מ"ש)');
+  check(cut === 0, 'עץ מלא בלי שום "עוד": אף דמות לא נחתכה (הגדול ביותר ' + maxN + ' צמתים)');
+  check(bad === 0, 'כל ' + G.P.length + ' הדמויות נפרסות בלי שגיאה');
+  console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
+  process.exit(fails ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

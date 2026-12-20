@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>קשרי דורות</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <span class="topbar-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="4.5" r="2.2"/><circle cx="5.5" cy="12" r="2.2"/><circle cx="18.5" cy="12" r="2.2"/><circle cx="12" cy="19.5" r="2.2"/><path d="M10.6 6.2 6.9 10.3M13.4 6.2l3.7 4.1M6.9 13.7l3.7 4.1M17.1 13.7l-3.7 4.1"/></svg>
+      </span>
+      <div class="topbar-text">
+        <h1 class="topbar-title">קשרי דורות</h1>
+        <span class="topbar-sub">משפחה, רבותיו ותלמידיו, שמועות וגלגולי נשמות. כל קשר עם מקור</span>
+      </div>
+      <button type="button" class="topbar-btn" id="sideBtn" aria-controls="side" aria-expanded="true" title="הצגת הלוח והסתרתו">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg>
+        <span>לוח</span>
+      </button>
+    </header>
+
+    <div class="body">
+      <aside class="side" id="side" aria-label="חיפוש, הגדרות ומקרא">
+        <div class="search" role="combobox" aria-expanded="false" aria-owns="suggest" aria-haspopup="listbox" id="searchBox">
+          <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>
+          <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="חיפוש שם: רבי עקיבא, רבקה, אביי…" aria-label="חיפוש חכם או דמות" aria-autocomplete="list" aria-controls="suggest">
+          <ul class="suggest" id="suggest" role="listbox" hidden></ul>
+        </div>
+
+        <section class="focus-card" id="focusCard" hidden aria-live="polite">
+          <div class="focus-head">
+            <button type="button" class="icon-btn" id="backBtn" title="חזרה" aria-label="חזרה לדמות הקודמת" disabled>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+            <div class="focus-text">
+              <h2 class="focus-name" id="focusName"></h2>
+              <span class="focus-era" id="focusEra"></span>
+            </div>
+          </div>
+          <ul class="focus-facts" id="focusFacts"></ul>
+          <div class="focus-actions">
+            <button type="button" class="btn btn-tonal" id="focusSrcBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4.5h10.5L19 8v11.5H5z"/><path d="M8.5 11h7M8.5 14.5h7"/></svg>
+              כל המקורות
+            </button>
+            <button type="button" class="btn btn-ghost" id="libSearchBtn" title="חיפוש השם בכל הספרייה">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>
+              חיפוש בספרייה
+            </button>
+            <button type="button" class="btn btn-ghost" id="fixPersonBtn" title="דיווח על טעות אצל הדמות הזאת">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 20.5V4.5M5 5h11l-2 3.5 2 3.5H5"/></svg>
+              דיווח על טעות
+            </button>
+          </div>
+        </section>
+
+        <section class="side-sec" aria-labelledby="showTitle">
+          <h2 class="sec-title" id="showTitle">מה להציג</h2>
+          <div class="toggles">
+            <button type="button" class="toggle" data-filter="fam" aria-pressed="true"><span class="sw sw-fam" aria-hidden="true"></span><span class="toggle-text">משפחה</span><span class="tick" aria-hidden="true"></span></button>
+            <button type="button" class="toggle" data-filter="tea" aria-pressed="true"><span class="sw sw-tea" aria-hidden="true"></span><span class="toggle-text">רבותיו ותלמידיו</span><span class="tick" aria-hidden="true"></span></button>
+            <button type="button" class="toggle" data-filter="soul" aria-pressed="false"><span class="sw sw-soul" aria-hidden="true"></span><span class="toggle-text">גלגולי נשמות<small>לפי שער הגלגולים</small></span><span class="tick" aria-hidden="true"></span></button>
+            <button type="button" class="toggle" data-filter="quo" aria-pressed="true"><span class="sw sw-quo" aria-hidden="true"></span><span class="toggle-text">אמר בשם</span><span class="tick" aria-hidden="true"></span></button>
+          </div>
+        </section>
+
+        <section class="side-sec" aria-labelledby="depthTitle">
+          <h2 class="sec-title" id="depthTitle">כמה דורות</h2>
+          <div class="seg" role="radiogroup" aria-labelledby="depthTitle">
+            <button type="button" role="radio" data-depth="1" aria-checked="false">דור אחד</button>
+            <button type="button" role="radio" data-depth="2" aria-checked="true">שני דורות</button>
+            <button type="button" role="radio" data-depth="9" aria-checked="false">עץ מלא</button>
+          </div>
+        </section>
+
+        <section class="side-sec legend" aria-labelledby="legendTitle">
+          <h2 class="sec-title" id="legendTitle">איך לקרוא את האילן</h2>
+          <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-neutral"/></svg><span><b>קו רציף</b> הקשר כתוב במפורש במקור</span></div>
+          <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-neutral ln-soft"/></svg><span><b>קו מקווקו</b> הקשר מובן מצורת השם ("רבה בר רב הונא"), או שיש בו ספק</span></div>
+          <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-quo"/></svg><span><b>קו מנוקד</b> אמר דברים בשמו</span></div>
+          <div class="lg-colors">
+            <span><i class="sw sw-fam"></i>משפחה</span>
+            <span><i class="sw sw-tea"></i>רב ותלמיד</span>
+            <span><i class="sw sw-soul"></i>גלגול, עיבור, ניצוץ ושורש נשמה</span>
+            <span><i class="sw sw-quo"></i>אמר בשם</span>
+          </div>
+          <div class="lg-row"><span class="lg-badge" aria-hidden="true">?</span><span>יש ספק בקשר, וההסבר בבועת המקורות</span></div>
+          <div class="lg-row"><span class="lg-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>מעבר עם העכבר מראה את המקורות. לחיצה על מקור פותחת אותו בספר</span></div>
+          <div class="lg-row"><span class="lg-click" aria-hidden="true"></span><span>לחיצה על שם מעבירה את האילן אליו</span></div>
+        </section>
+        <section class="side-sec fixes" aria-labelledby="fixesTitle">
+          <h2 class="sec-title" id="fixesTitle">תיקונים שלי <span class="fix-count" id="fixCount"></span></h2>
+          <p class="fix-empty" id="fixEmpty">מצאתם טעות? לוחצים "דיווח על טעות" בבועת המקורות או בכרטיס של הדמות. התיקון נשמר כאן, ונשלח לגיטהב כשיש חיבור.</p>
+          <ul class="fix-list" id="fixList"></ul>
+          <label class="fld fld-sm"><span>מאגר בגיטהב</span><input id="fixRepo" type="text" dir="ltr" spellcheck="false" autocomplete="off" aria-describedby="fixRepoHint"></label>
+          <p class="fix-hint" id="fixRepoHint">השליחה פותחת דף בגיטהב עם התיקונים כבר כתובים, ושם לוחצים על השליחה.</p>
+          <button type="button" class="btn btn-tonal fix-send" id="fixSend" disabled>שליחה לגיטהב</button>
+        </section>
+        <p class="side-stats" id="stats"></p>
+      </aside>
+
+      <main class="stage" id="stage">
+        <div class="canvas" id="canvas" tabindex="0" aria-label="אילן הקשרים. גלגלת להגדלה, גרירה להזזה">
+          <svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="focusName">
+            <g id="viewport"><g id="links"></g><g id="labels"></g><g id="nodes"></g></g>
+          </svg>
+          <div class="zoom" role="group" aria-label="הגדלה">
+            <button type="button" class="icon-btn" id="zoomIn" title="הגדלה" aria-label="הגדלה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button type="button" class="icon-btn" id="zoomOut" title="הקטנה" aria-label="הקטנה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <button type="button" class="icon-btn" id="zoomFit" title="התאמה למסך" aria-label="התאמה למסך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+          </div>
+          <div class="empty" id="empty">
+            <h2 class="empty-title">אילן הדורות</h2>
+            <p class="empty-text">מחפשים שם בלוח שבצד, ורואים את משפחתו, רבותיו ותלמידיו, ואם מדליקים את זה בלוח, גם את גלגולי נשמתו לפי שער הגלגולים. ליד כל שם יש שלוש נקודות שמראות מאיפה כל קשר לקוח.</p>
+            <div class="quick" id="quick"></div>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <div class="bubble" id="bubble" role="dialog" aria-modal="false" aria-labelledby="bubbleTitle" hidden>
+    <div class="bubble-head">
+      <h3 class="bubble-title" id="bubbleTitle"></h3>
+      <button type="button" class="link-btn" id="bubbleFocus">הצג אילן</button>
+    </div>
+    <div class="bubble-body" id="bubbleBody"></div>
+  </div>
+  <div class="dlg-back" id="fixDlg" hidden>
+    <form class="dlg" id="fixForm" role="dialog" aria-modal="true" aria-labelledby="fixTitle">
+      <h3 class="dlg-title" id="fixTitle">דיווח על טעות</h3>
+      <p class="dlg-about" id="fixAbout"></p>
+      <label class="fld"><span>מה לא נכון, ומה צריך להיות</span><textarea id="fixText" rows="4" required></textarea></label>
+      <label class="fld"><span>מקור לתיקון (לא חובה)</span><input id="fixSrc" type="text" autocomplete="off" placeholder="למשל: רש&quot;י קידושין לב."></label>
+      <p class="dlg-hint">התיקון נשמר אצלך, ואפשר לשלוח אותו לגיטהב מהלוח שבצד.</p>
+      <div class="dlg-actions">
+        <button type="submit" class="btn btn-tonal">שמירת התיקון</button>
+        <button type="button" class="btn btn-ghost" id="fixCancel">ביטול</button>
+      </div>
+    </form>
+  </div>
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <script src="js/theme.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/graph.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

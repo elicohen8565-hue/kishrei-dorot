@@ -1,0 +1,811 @@
+/* קשרי דורות — הממשק. */
+(function () {
+  'use strict';
+  var KG = window.KDGraph;
+  var G = KG.build(window.KD_DATA);
+  var T = KG.TYPE;
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var HAS_HOST = typeof window.Otzaria !== 'undefined' && window.Otzaria && typeof window.Otzaria.call === 'function';
+  var DEPTHS = [1, 2, KG.DEPTH_ALL];
+
+  var state = {
+    focus: null,
+    history: [],
+    show: { fam: true, tea: true, quo: true, soul: false },
+    depth: 2,
+    caps: {},
+    view: { x: 0, y: 0, k: 1 },
+    lastLayout: null,
+    side: true
+  };
+  var el = {};
+  function $(id) { return document.getElementById(id); }
+
+  // ---------------------------------------------------------------- אוצריא
+  function call(method, args) {
+    if (!HAS_HOST) return Promise.resolve(null);
+    var p;
+    switch (method) { // שמות מפורשים, כדי שבודק התוספים יראה בדיוק באילו שיטות משתמשים
+      case 'storage.get': p = Otzaria.call('storage.get', args); break;
+      case 'storage.set': p = Otzaria.call('storage.set', args); break;
+      case 'library.resolveRef': p = Otzaria.call('library.resolveRef', args); break;
+      case 'library.findBooks': p = Otzaria.call('library.findBooks', args); break;
+      case 'library.getBookToc': p = Otzaria.call('library.getBookToc', args); break;
+      case 'reader.openBook': p = Otzaria.call('reader.openBook', args); break;
+      case 'reader.openBookAtRef': p = Otzaria.call('reader.openBookAtRef', args); break;
+      case 'reader.openSearchTab': p = Otzaria.call('reader.openSearchTab', args); break;
+      case 'app.getConnectivity': p = Otzaria.call('app.getConnectivity', args); break;
+      case 'app.openUrl': p = Otzaria.call('app.openUrl', args); break;
+      default: return Promise.resolve(null);
+    }
+    return Promise.resolve(p).then(function (r) { return r && r.success ? (r.data === undefined ? true : r.data) : null; }, function () { return null; });
+  }
+
+  if (HAS_HOST && Otzaria.on) {
+    Otzaria.on('plugin.boot', function (payload) { if (payload && payload.theme) window.applyTheme(payload.theme); });
+    Otzaria.on('theme.changed', function (theme) { window.applyTheme(theme); });
+  }
+
+  // ---------------------------------------------------------------- התחלה
+  function init() {
+    ['q', 'suggest', 'searchBox', 'side', 'sideBtn', 'focusCard', 'backBtn', 'focusName', 'focusEra', 'focusFacts', 'focusSrcBtn', 'libSearchBtn',
+     'canvas', 'svg', 'viewport', 'links', 'labels', 'nodes', 'zoomIn', 'zoomOut', 'zoomFit', 'empty', 'quick', 'stats', 'bubble',
+     'bubbleTitle', 'bubbleBody', 'bubbleFocus', 'toast', 'fixPersonBtn', 'fixDlg', 'fixForm', 'fixAbout', 'fixText', 'fixSrc', 'fixCancel',
+     'fixCount', 'fixEmpty', 'fixList', 'fixRepo', 'fixSend'].forEach(function (id) { el[id] = $(id); });
+
+    var nPeople = G.P.length, nEdges = G.E.length;
+    var nRefs = G.E.reduce(function (s, e) { return s + e.n; }, 0);
+    var nSoul = G.E.filter(function (e) { return KG.isSoul(e.t); }).length;
+    el.stats.textContent = fmt(nPeople) + ' דמויות · ' + fmt(nEdges) + ' קשרים (מהם ' + fmt(nSoul) + ' משער הגלגולים) · ' + fmt(nRefs) + ' מראי מקומות';
+    ['משה', 'דוד', 'רבקה', 'הלל', 'רבן יוחנן בן זכאי', 'רבי עקיבא', 'רבי יהודה הנשיא', 'רבי יוחנן', 'רב', 'שמואל', 'אביי', 'רב אשי', 'קין', 'רבי חיים ויטאל'].forEach(function (name) {
+      var p = byName(name); if (p == null) return;
+      var b = document.createElement('button'); b.type = 'button';
+      b.textContent = name;
+      b.addEventListener('click', function () { setFocus(p, true); });
+      el.quick.appendChild(b);
+    });
+
+    bindSearch(); bindFilters(); bindCanvas(); bindBubble(); bindFixes();
+    el.backBtn.addEventListener('click', goBack);
+    el.libSearchBtn.addEventListener('click', function () {
+      if (state.focus == null) return;
+      var name = cleanName(G.P[state.focus].name);
+      call('reader.openSearchTab', { query: '"' + name + '"' }).then(function (ok) { if (!ok) toast('לא הצלחתי לפתוח חיפוש. אפשר לחפש "' + name + '" בחיפוש של אוצריא.'); });
+    });
+    el.focusSrcBtn.addEventListener('click', function () {
+      var n = state.lastLayout && state.lastLayout.nodes[0];
+      if (n) openBubble(n, el.focusSrcBtn, true);
+    });
+    el.sideBtn.addEventListener('click', function () { setSide(!state.side); save(); });
+    window.addEventListener('resize', function () { if (state.lastLayout) fit(false); });
+
+    call('storage.get', { key: 'state' }).then(function (s) {
+      var v = s && (s.value !== undefined ? s.value : s);
+      if (v && typeof v === 'object') {
+        // בגרסה 1.2.0 הגלגולים מוסתרים כברירת מחדל: מצב שנשמר בגרסה קודמת לא מדליק אותם
+        if (v.show) state.show = { fam: v.show.fam !== false, tea: v.show.tea !== false, quo: v.show.quo !== false, soul: v.sv === 2 && v.show.soul === true };
+        if (DEPTHS.indexOf(v.depth) >= 0) state.depth = v.depth;
+        if (v.side === false) setSide(false);
+        syncFilters();
+        var p = v.focus != null ? byName(v.focus) : null;
+        if (p != null) setFocus(p, false);
+      }
+    });
+    syncFilters();
+    document.body.classList.add('is-ready');
+  }
+  function save() {
+    call('storage.set', { key: 'state', value: { sv: 2, focus: state.focus != null ? G.P[state.focus].name : null, show: state.show, depth: state.depth, side: state.side } });
+  }
+  function setSide(open) {
+    state.side = open;
+    el.side.hidden = !open;
+    el.sideBtn.setAttribute('aria-expanded', String(open));
+    if (state.lastLayout) setTimeout(function () { fit(false); }, 0);
+  }
+  function fmt(n) { return Number(n).toLocaleString('he-IL'); }
+  function byName(name) {
+    for (var i = 0; i < G.P.length; i++) if (G.P[i].name === name) return i;
+    return null;
+  }
+  function cleanName(n) { return String(n).replace(/\s*\(.*\)\s*$/, ''); }
+
+  // ---------------------------------------------------------------- חיפוש
+  var sugg = { items: [], active: -1 };
+  function bindSearch() {
+    el.q.addEventListener('input', renderSuggest);
+    el.q.addEventListener('focus', renderSuggest);
+    el.q.addEventListener('keydown', function (e) {
+      if (el.suggest.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); moveActive(1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); moveActive(-1); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        var i = sugg.active >= 0 ? sugg.active : 0;
+        if (sugg.items[i] != null) pick(sugg.items[i]);
+      } else if (e.key === 'Escape') { closeSuggest(); }
+    });
+    document.addEventListener('pointerdown', function (e) { if (!el.searchBox.contains(e.target)) closeSuggest(); });
+  }
+  function renderSuggest() {
+    var q = el.q.value;
+    var res = KG.search(G, q, 12);
+    sugg.items = res.map(function (p) { return p.i; }); sugg.active = res.length ? 0 : -1;
+    el.suggest.innerHTML = '';
+    if (!KG.norm(q)) { closeSuggest(); return; }
+    if (!res.length) {
+      var li = document.createElement('li'); li.className = 's-none'; li.textContent = 'לא נמצא שם כזה במאגר';
+      el.suggest.appendChild(li);
+    }
+    res.forEach(function (p, i) {
+      var li = document.createElement('li'); li.setAttribute('role', 'option'); li.id = 'sg' + i;
+      li.setAttribute('aria-selected', String(i === sugg.active));
+      var a = document.createElement('span'); a.className = 's-name'; a.textContent = p.name;
+      var b = document.createElement('span'); b.className = 's-meta';
+      b.textContent = [G.eras[p.era], p.deg + ' קשרים'].filter(Boolean).join(' · ');
+      li.appendChild(a); li.appendChild(b);
+      li.addEventListener('pointerdown', function (e) { e.preventDefault(); pick(p.i); });
+      el.suggest.appendChild(li);
+    });
+    el.suggest.hidden = false; el.searchBox.setAttribute('aria-expanded', 'true');
+  }
+  function moveActive(d) {
+    if (!sugg.items.length) return;
+    sugg.active = (sugg.active + d + sugg.items.length) % sugg.items.length;
+    Array.prototype.forEach.call(el.suggest.children, function (li, i) { li.setAttribute('aria-selected', String(i === sugg.active)); });
+    var cur = el.suggest.children[sugg.active]; if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' });
+  }
+  function closeSuggest() { el.suggest.hidden = true; el.searchBox.setAttribute('aria-expanded', 'false'); }
+  function pick(i) { closeSuggest(); el.q.value = ''; el.q.blur(); setFocus(i, true); }
+
+  // ---------------------------------------------------------------- מסננים
+  function bindFilters() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (b) {
+      b.addEventListener('click', function () {
+        var k = b.getAttribute('data-filter'); state.show[k] = !state.show[k];
+        syncFilters(); state.caps = {}; render(true); save();
+      });
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-depth]'), function (b) {
+      b.addEventListener('click', function () { state.depth = +b.getAttribute('data-depth'); state.caps = {}; syncFilters(); render(true); save(); });
+    });
+  }
+  function syncFilters() {
+    Array.prototype.forEach.call(document.querySelectorAll('[data-filter]'), function (b) {
+      b.setAttribute('aria-pressed', String(!!state.show[b.getAttribute('data-filter')]));
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-depth]'), function (b) {
+      b.setAttribute('aria-checked', String(+b.getAttribute('data-depth') === state.depth));
+    });
+  }
+
+  // ---------------------------------------------------------------- מוקד
+  function setFocus(i, push) {
+    if (push && state.focus != null && state.focus !== i) state.history.push(state.focus);
+    state.focus = i; state.caps = {};
+    closeBubble(true);
+    render(true); save();
+  }
+  function goBack() {
+    if (!state.history.length) return;
+    state.focus = state.history.pop(); state.caps = {};
+    closeBubble(true); render(true); save();
+  }
+  function facts(i) {
+    var F = G.P[i], c = { par: 0, chi: 0, sp: 0, tea: 0, stu: 0, quoBy: 0, soulUp: 0, soulDown: 0 };
+    F.inn.forEach(function (e) { if (e.t === T.PARENT) c.par++; else if (e.t === T.TEACHER) c.tea++; else if (e.t === T.SPOUSE) c.sp++; else if (KG.isSoul(e.t)) c.soulUp++; });
+    F.out.forEach(function (e) { if (e.t === T.PARENT) c.chi++; else if (e.t === T.TEACHER) c.stu++; else if (e.t === T.QUOTE) c.quoBy++; else if (e.t === T.SPOUSE) c.sp++; else if (KG.isSoul(e.t)) c.soulDown++; });
+    var out = [];
+    function one(n, a, b) { if (n) out.push(n === 1 ? a : n + ' ' + b); }
+    one(c.tea, 'רב אחד', 'רבותיו'); one(c.stu, 'תלמיד אחד', 'תלמידים');
+    one(c.chi, F.fem ? 'ילד אחד' : 'בן או בת אחד', 'בנים ובנות');
+    if (c.sp) out.push(F.fem ? (c.sp === 1 ? 'בעל אחד' : c.sp + ' בעלים') : (c.sp === 1 ? 'אשה אחת' : c.sp + ' נשים'));
+    if (c.soulUp + c.soulDown) out.push((c.soulUp + c.soulDown) + ' קשרי נשמה');
+    if (c.quoBy) out.push(c.quoBy + ' אומרים בשמו');
+    return out;
+  }
+
+  // ---------------------------------------------------------------- ציור
+  function render(refit) {
+    el.bubble.hidden = true;
+    if (state.focus == null) { el.empty.hidden = false; el.focusCard.hidden = true; clear(); state.lastLayout = null; return; }
+    el.empty.hidden = true; el.focusCard.hidden = false;
+    var F = G.P[state.focus];
+    el.focusName.textContent = F.name;
+    el.focusEra.textContent = G.eras[F.era] || '';
+    el.focusEra.hidden = !G.eras[F.era];
+    el.focusFacts.innerHTML = '';
+    facts(state.focus).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; el.focusFacts.appendChild(li); });
+    el.backBtn.disabled = !state.history.length;
+
+    var groups = KG.neighborhood(G, state.focus, { fam: state.show.fam, tea: state.show.tea, quo: state.show.quo, soul: state.show.soul, depth: state.depth, caps: state.caps });
+    var L = KG.layout(G, state.focus, groups, state.caps, function (p, it, key) { return it ? roleLabel({ p: p, item: it, group: key }) : (G.eras[G.P[p].era] || ''); }, state.depth);
+    state.lastLayout = L;
+    clear();
+    var H = L.NODE_H;
+    // קשתות
+    L.links.forEach(function (lk) {
+      var a = lk.from, b = lk.to, e = lk.edge;
+      var top = a.y < b.y ? a : b, bot = a.y < b.y ? b : a;
+      var d;
+      if (a.y === b.y) {
+        var sx = a.x < b.x ? a.x + a.w / 2 : a.x - a.w / 2, ex = a.x < b.x ? b.x - b.w / 2 : b.x + b.w / 2;
+        d = 'M' + sx + ' ' + a.y + ' L' + ex + ' ' + b.y;
+      } else {
+        var y1 = top.y + H / 2, y2 = bot.y - H / 2, my = (y1 + y2) / 2;
+        d = 'M' + top.x + ' ' + y1 + ' C' + top.x + ' ' + my + ' ' + bot.x + ' ' + my + ' ' + bot.x + ' ' + y2;
+      }
+      var g = svg('g', { 'class': 'link', 'data-a': e.a, 'data-b': e.b });
+      g.appendChild(svg('path', { d: d, 'class': lineClass(e) }));
+      el.links.appendChild(g);
+    });
+    // תוויות קבוצה
+    L.labels.forEach(function (lb) {
+      var t = svg('text', { x: lb.x, y: lb.y, 'class': 'label', 'text-anchor': lb.anchor === 'end' ? 'end' : 'start', direction: 'rtl' });
+      t.textContent = lb.text; el.labels.appendChild(t);
+    });
+    // צמתים
+    L.nodes.forEach(function (n) { el.nodes.appendChild(drawNode(n, H)); });
+    // "עוד"
+    L.more.forEach(function (m) {
+      var g = svg('g', { 'class': 'more', tabindex: '0', role: 'button', 'aria-label': 'הצג עוד ' + m.n });
+      var w = 70;
+      g.appendChild(svg('rect', { x: m.x - w / 2, y: m.y - 15, width: w, height: 30, rx: 15, 'class': 'more-box' }));
+      var t = svg('text', { x: m.x, y: m.y + 4, 'text-anchor': 'middle', 'class': 'more-text' }); t.textContent = 'עוד ' + m.n;
+      g.appendChild(t);
+      var act = function () { state.caps[m.key] = KG.capOf(m.key, state.caps, state.depth) + 12; render(false); };
+      g.addEventListener('click', act);
+      g.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); act(); } });
+      el.nodes.appendChild(g);
+    });
+    if (refit) fit(true); else applyView();
+  }
+  function lineClass(e) {
+    var k = KG.kindOfType(e.t);
+    return 'ln ln-' + k + (k !== 'quo' && !KG.isSolid(e) ? ' ln-soft' : '');
+  }
+  function clear() { el.links.innerHTML = ''; el.labels.innerHTML = ''; el.nodes.innerHTML = ''; }
+  function svg(tag, attrs) {
+    var n = document.createElementNS(SVGNS, tag);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    return n;
+  }
+  function drawNode(n, H) {
+    var p = G.P[n.p];
+    var kind = n.focus ? '' : KG.kindOfType(n.item.edge.t);
+    var role = n.focus ? (G.eras[p.era] || '') : roleLabel(n);
+    var g = svg('g', { 'class': 'node' + (n.focus ? ' is-focus' : '') + (kind ? ' k-' + kind : ''), tabindex: '0', role: 'button',
+      'data-p': n.p, 'aria-label': p.name + (role ? ', ' + role : '') });
+    var x0 = n.x - n.w / 2, y0 = n.y - H / 2;
+    g.appendChild(svg('rect', { x: x0, y: y0, width: n.w, height: H, rx: 10, 'class': 'node-box' }));
+    // שם: מימין (RTL), הכפתור משמאל
+    var tx = x0 + n.w - 14;
+    var name = svg('text', { x: tx, y: n.y + (role ? -3 : 5), 'class': 'node-name', 'text-anchor': 'start', direction: 'rtl' });
+    name.textContent = p.name; g.appendChild(name);
+    if (role) {
+      var r = svg('text', { x: tx, y: n.y + 14, 'class': 'node-role', 'text-anchor': 'start', direction: 'rtl' });
+      r.textContent = role; g.appendChild(r);
+    }
+    // סימן ספק
+    if (!n.focus && hasDoubt(n.item)) {
+      // סימן השאלה פותח את אותה בועה, עם ההסבר למה יש ספק
+      var bx = x0 + n.w - 4, by = y0 + 4;
+      var qg = svg('g', { 'class': 'badge', tabindex: '0', role: 'button', 'aria-label': 'למה יש ספק: ' + p.name });
+      qg.appendChild(svg('circle', { cx: bx, cy: by, r: 13, 'class': 'badge-hit' }));
+      qg.appendChild(svg('circle', { cx: bx, cy: by, r: 8.5, 'class': 'badge-doubt' }));
+      var q = svg('text', { x: bx, y: by + 4, 'text-anchor': 'middle', 'class': 'badge-doubt-text' }); q.textContent = '?'; qg.appendChild(q);
+      g.appendChild(qg);
+      bindBubbleAnchor(qg, n);
+    }
+    // שלוש נקודות
+    var dg = svg('g', { 'class': 'dots', tabindex: '0', role: 'button', 'aria-label': 'מקורות: ' + p.name, 'data-p': n.p });
+    var dx = x0 + 18, dy = n.y;
+    dg.appendChild(svg('rect', { x: dx - 13, y: dy - 13, width: 26, height: 26, rx: 13, 'class': 'dots-bg' }));
+    [-6, 0, 6].forEach(function (o) { dg.appendChild(svg('circle', { cx: dx + o, cy: dy, r: 1.8, 'class': 'dots-dot' })); });
+    g.appendChild(dg);
+    bindBubbleAnchor(dg, n);
+
+    g.addEventListener('click', function () { if (moved) return; if (!n.focus) setFocus(n.p, true); });
+    g.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === g) { e.preventDefault(); if (!n.focus) setFocus(n.p, true); } });
+    g.addEventListener('pointerenter', function () { hot(n.p, true); });
+    g.addEventListener('pointerleave', function () { hot(n.p, false); });
+    return g;
+  }
+  // שלוש הנקודות וסימן השאלה: מעבר עכבר פותח, לחיצה מצמידה. pointerdown נעצר כדי שהגרירה והלחיצה על הצומת לא יתפסו אותו
+  function bindBubbleAnchor(a, n) {
+    a.addEventListener('pointerenter', function (e) { if (e.pointerType !== 'touch') openBubbleSoon(n, a); });
+    a.addEventListener('mouseenter', function () { if (!bub.anchor || bub.anchor !== a) openBubbleSoon(n, a); });
+    a.addEventListener('pointerleave', function () { closeBubbleSoon(); });
+    a.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    a.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); openBubble(n, a, true); });
+    a.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openBubble(n, a, true); } });
+  }
+  function hot(p, on) {
+    Array.prototype.forEach.call(el.links.children, function (l) {
+      if (+l.getAttribute('data-a') === p || +l.getAttribute('data-b') === p) l.classList.toggle('is-hot', on);
+    });
+  }
+  function hasDoubt(it) { return [it.edge].concat(it.extra).some(function (e) { return /d/.test(e.f); }); }
+  // כינוי הצומת: ביחס למוקד בדור הקרוב, וביחס לצומת שהוא יוצא ממנו בדורות הרחוקים
+  function roleLabel(n) {
+    var it = n.item, e = it.edge, p = n.p;
+    var far = /^(up|down)\d/.test(n.group);
+    if (far) {
+      var other = e.a === p ? e.b : e.a, rs = [];
+      [e].concat(it.extra).forEach(function (x) {
+        var o = x.a === p ? x.b : x.a; if (o !== other) return;
+        if (KG.isSoul(x.t) || rs.length && rs[0].soul) { var f = KG.kinOf(G, x, p); if (!rs.some(function (r) { return r.full === f; })) rs.push({ full: f, soul: true }); return; }
+        var w = KG.kinWord(G, x, p); if (!rs.some(function (r) { return r.w === w; })) rs.push({ w: w });
+      });
+      if (rs.some(function (r) { return r.soul; })) return rs.map(function (r) { return r.full || (r.w + ' של ' + G.P[other].name); }).join(' · ');
+      return rs.map(function (r) { return r.w; }).join(' ו') + ' של ' + G.P[other].name;
+    }
+    var lab = KG.kinWord(G, e, p);
+    if (n.group === 'quoted') lab = 'נאמר בשמו ' + e.n + ' פעמים';
+    if (n.group === 'quoters') lab = 'מביא בשמו ' + e.n + ' פעמים';
+    if ((n.group === 'teachers' || n.group === 'students') && /s/.test(e.f) && !/x/.test(e.f)) lab = 'ישב לפניו';
+    if (it.extra.length) {
+      var more = it.extra.map(function (x) { return x.t === T.QUOTE ? 'אמר בשם' : KG.kinWord(G, x, p); }).filter(Boolean);
+      more = more.filter(function (m, i) { return more.indexOf(m) === i && lab.indexOf(m) < 0; });
+      if (more.length) lab += ' · ' + more.join(' · ');
+    }
+    return lab;
+  }
+
+  // ---------------------------------------------------------------- הגדלה והזזה
+  var moved = false;
+  function bindCanvas() {
+    var drag = null;
+    el.canvas.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || e.target.closest('.zoom, .empty')) return;
+      drag = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y, id: e.pointerId }; moved = false;
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!drag || e.pointerId !== drag.id) return;
+      var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+      if (!moved) { moved = true; el.canvas.classList.add('dragging'); closeBubble(true); }
+      state.view.x = drag.vx + dx; state.view.y = drag.vy + dy; applyView();
+    });
+    window.addEventListener('pointerup', function () {
+      if (!drag) return; drag = null; el.canvas.classList.remove('dragging');
+      setTimeout(function () { moved = false; }, 0);
+    });
+    el.canvas.addEventListener('wheel', function (e) {
+      if (state.focus == null) return;
+      e.preventDefault();
+      var r = el.canvas.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+    }, { passive: false });
+    el.zoomIn.addEventListener('click', function () { zoomCenter(1.25); });
+    el.zoomOut.addEventListener('click', function () { zoomCenter(0.8); });
+    el.zoomFit.addEventListener('click', function () { fit(true); });
+    el.canvas.addEventListener('keydown', function (e) {
+      if (e.target !== el.canvas) return;
+      var step = 60;
+      if (e.key === '+' || e.key === '=') zoomCenter(1.2);
+      else if (e.key === '-') zoomCenter(0.83);
+      else if (e.key === 'ArrowLeft') { state.view.x += step; applyView(); }
+      else if (e.key === 'ArrowRight') { state.view.x -= step; applyView(); }
+      else if (e.key === 'ArrowUp') { state.view.y += step; applyView(); }
+      else if (e.key === 'ArrowDown') { state.view.y -= step; applyView(); }
+      else return;
+      e.preventDefault();
+    });
+  }
+  function zoomCenter(f) { var r = el.canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, f); }
+  function zoomAt(px, py, f) {
+    var v = state.view, k = Math.max(0.12, Math.min(3, v.k * f));
+    f = k / v.k;
+    v.x = px - (px - v.x) * f; v.y = py - (py - v.y) * f; v.k = k;
+    applyView(); closeBubble(true);
+  }
+  function fit(resetZoom) {
+    var L = state.lastLayout; if (!L) return;
+    var r = el.canvas.getBoundingClientRect();
+    var W = r.width || 800, H = r.height || 600, pad = 40;
+    var b = L.box;
+    var k = Math.min((W - pad * 2) / Math.max(b.w, 1), (H - pad * 2) / Math.max(b.h, 1));
+    // בעץ גדול לא מקטינים עד שאי אפשר לקרוא: מתמקדים באמצע, ואפשר לגרור
+    k = Math.max(0.42, Math.min(1.15, k));
+    if (!resetZoom) k = Math.min(k, state.view.k);
+    state.view.k = k;
+    // מה שנכנס כולו ממורכז; מה שלא נכנס ממורכז סביב הדמות שבמוקד (שנמצאת בנקודה 0,0)
+    state.view.x = W / 2 - (b.w * k <= W - pad * 2 ? b.x + b.w / 2 : 0) * k;
+    state.view.y = H / 2 - (b.h * k <= H - pad * 2 ? b.y + b.h / 2 : 0) * k;
+    applyView();
+  }
+  function applyView() {
+    var v = state.view;
+    el.viewport.setAttribute('transform', 'translate(' + v.x + ' ' + v.y + ') scale(' + v.k + ')');
+  }
+
+  // ---------------------------------------------------------------- בועת מקורות
+  var bub = { node: null, timerOpen: 0, timerClose: 0, pinned: false };
+  function bindBubble() {
+    el.bubble.addEventListener('pointerenter', function () { clearTimeout(bub.timerClose); });
+    el.bubble.addEventListener('pointerleave', function () { if (!bub.pinned) closeBubbleSoon(); });
+    el.bubbleFocus.addEventListener('click', function () { if (bub.node) { var p = bub.node.p; closeBubble(true); setFocus(p, true); } });
+    document.addEventListener('pointerdown', function (e) {
+      if (!el.bubble.hidden && !el.bubble.contains(e.target) && !e.target.closest('.dots, .badge') && e.target !== el.focusSrcBtn && !el.focusSrcBtn.contains(e.target)) closeBubble(true);
+    });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !el.bubble.hidden) { var a = bub.anchor; closeBubble(true); if (a && a.focus) a.focus(); } });
+  }
+  function openBubbleSoon(n, anchor) {
+    clearTimeout(bub.timerClose); clearTimeout(bub.timerOpen);
+    bub.timerOpen = setTimeout(function () { openBubble(n, anchor, false); }, 180);
+  }
+  function closeBubbleSoon() {
+    clearTimeout(bub.timerOpen);
+    if (bub.pinned) return;
+    clearTimeout(bub.timerClose);
+    bub.timerClose = setTimeout(function () { closeBubble(false); }, 280);
+  }
+  function closeBubble(force) {
+    clearTimeout(bub.timerOpen); clearTimeout(bub.timerClose);
+    if (bub.pinned && !force) return;
+    el.bubble.hidden = true; bub.pinned = false;
+    if (bub.anchor && bub.anchor.classList) bub.anchor.classList.remove('is-open');
+    bub.node = null; bub.anchor = null;
+  }
+  function openBubble(n, anchor, pin) {
+    if (bub.anchor && bub.anchor !== anchor && bub.anchor.classList) bub.anchor.classList.remove('is-open');
+    bub.node = n; bub.anchor = anchor; bub.pinned = bub.pinned || !!pin;
+    if (anchor.classList) anchor.classList.add('is-open');
+    var p = G.P[n.p];
+    el.bubbleTitle.textContent = p.name;
+    el.bubbleFocus.hidden = !!n.focus;
+    el.bubbleBody.innerHTML = '';
+    var edges = n.focus ? p.inn.concat(p.out) : [n.item.edge].concat(n.item.extra);
+    if (n.focus) edges = edges.slice().sort(function (a, b) { return order(a) - order(b) || b.n - a.n; });
+    var shown = 0;
+    edges.forEach(function (e) {
+      if (n.focus && !visibleType(e.t)) return;
+      if (n.focus && shown >= 60) return;
+      shown++;
+      el.bubbleBody.appendChild(relBlock(e));
+    });
+    if (!shown) { var d = document.createElement('div'); d.className = 'bubble-empty'; d.textContent = 'אין מקורות להצגה.'; el.bubbleBody.appendChild(d); }
+    el.bubble.hidden = false;
+    placeBubble(anchor);
+    el.bubbleBody.scrollTop = 0;
+  }
+  function visibleType(t) {
+    if (t === T.QUOTE) return state.show.quo;
+    if (t === T.TEACHER) return state.show.tea;
+    if (KG.isSoul(t)) return state.show.soul;
+    return state.show.fam;
+  }
+  function order(e) { return e.t === T.QUOTE ? 99 : KG.isSoul(e.t) ? 50 + e.t : e.t; }
+  function placeBubble(anchor) {
+    var r = anchor.getBoundingClientRect(), bw = el.bubble.offsetWidth, bh = el.bubble.offsetHeight;
+    var W = window.innerWidth, H = window.innerHeight;
+    var x = r.left - bw - 8; if (x < 8) x = r.right + 8; if (x + bw > W - 8) x = Math.max(8, W - bw - 8);
+    var y = r.top + r.height / 2 - 40; if (y + bh > H - 8) y = H - bh - 8; if (y < 8) y = 8;
+    el.bubble.style.left = x + 'px'; el.bubble.style.top = y + 'px';
+  }
+  var CORPUS_LABEL = { 'תנ"ך': 'תנ"ך', 'משנה': 'משנה', 'תוספתא': 'תוספתא', 'מדרש': 'מדרש', 'זוהר': 'זוהר', 'ירושלמי': 'תלמוד ירושלמי', 'בבלי': 'תלמוד בבלי', 'ראשונים': 'ראשונים',
+    'רמב"ם': 'רמב"ם', 'שער הגלגולים': 'שער הגלגולים', 'סדר הדורות': 'סדר הדורות' };
+  function relBlock(e) {
+    var box = document.createElement('section'); box.className = 'rel rel-' + KG.kindOfType(e.t);
+    var h = document.createElement('p'); h.className = 'rel-text'; h.textContent = KG.relationText(G, e); box.appendChild(h);
+    if (e.note) {
+      var res = document.createElement('p'); res.className = 'rel-res ' + (/^הוכרע/.test(e.note) ? 'is-ok' : 'is-doubt'); res.textContent = e.note; box.appendChild(res);
+    }
+    var notes = document.createElement('div'); notes.className = 'rel-notes';
+    KG.flagNotes(e).forEach(function (nt) { var d = document.createElement('span'); d.className = 'note ' + nt.kind; d.textContent = nt.text; notes.appendChild(d); });
+    box.appendChild(notes);
+    // המקורות כבר ממוינים לפי סדר הספרים: תנ"ך, משנה, תוספתא, מדרש, ירושלמי, בבלי, רמב"ם, שער הגלגולים, סדר הדורות
+    var lastCorpus = null, wrap = null;
+    e.refs.forEach(function (r) {
+      var bk = G.books[r[0]];
+      if (bk.c !== lastCorpus) {
+        lastCorpus = bk.c;
+        var grp = document.createElement('div'); grp.className = 'src-group';
+        var cl = document.createElement('div'); cl.className = 'src-corpus'; cl.textContent = CORPUS_LABEL[bk.c] || bk.c; grp.appendChild(cl);
+        wrap = document.createElement('div'); wrap.className = 'srcs'; grp.appendChild(wrap); box.appendChild(grp);
+      }
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'src';
+      b.textContent = (bk.c === 'סדר הדורות' || bk.c === 'שער הגלגולים' ? '' : bk.n + ' ') + r[1];
+      b.title = 'פתיחה בספר';
+      b.addEventListener('click', function () {
+        b.disabled = true;
+        openSource(bk, r[1], r[2]).then(function (ok) {
+          b.disabled = false;
+          if (!ok) toast('לא מצאתי את "' + bk.n + ' ' + r[1] + '" בספרייה שלך.');
+        });
+      });
+      wrap.appendChild(b);
+      if (r[3]) { var nt = document.createElement('span'); nt.className = 'src-note'; nt.textContent = r[3]; wrap.appendChild(nt); }
+    });
+    if (e.n > e.refs.length) {
+      var m = document.createElement('div'); m.className = 'src-more'; m.textContent = 'ועוד ' + fmt(e.n - e.refs.length) + ' מקומות';
+      box.appendChild(m);
+    }
+    var fx = document.createElement('button'); fx.type = 'button'; fx.className = 'link-btn fix-btn'; fx.textContent = 'דיווח על טעות בקשר הזה';
+    fx.addEventListener('click', function () {
+      closeBubble(true);
+      openFixDlg({ about: KG.relationText(G, e), refs: refsText(e) });
+    });
+    box.appendChild(fx);
+    return box;
+  }
+
+  // ---------------------------------------------------------------- תיקונים
+  /*
+   * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
+   * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
+   */
+  var VERSION = '1.2.1';
+  var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
+  var MAX_URL = 7000;
+  var fixes = { items: [], repo: DEFAULT_REPO };
+  function refsText(e) {
+    return e.refs.slice(0, 4).map(function (r) { var bk = G.books[r[0]]; return bk.n + ' ' + r[1]; }).join('; ') + (e.n > 4 ? ' ועוד' : '');
+  }
+  function bindFixes() {
+    el.fixPersonBtn.addEventListener('click', function () {
+      if (state.focus == null) return;
+      var p = G.P[state.focus];
+      openFixDlg({ about: 'על ' + p.name + (G.eras[p.era] ? ' (' + G.eras[p.era] + ')' : ''), refs: '' });
+    });
+    el.fixCancel.addEventListener('click', closeFixDlg);
+    el.fixDlg.addEventListener('pointerdown', function (e) { if (e.target === el.fixDlg) closeFixDlg(); });
+    el.fixDlg.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeFixDlg(); } });
+    el.fixForm.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var text = el.fixText.value.trim();
+      if (!text) { el.fixText.focus(); return; }
+      fixes.items.push({ about: el.fixDlg.getAttribute('data-about') || '', refs: el.fixDlg.getAttribute('data-refs') || '',
+        text: text, src: el.fixSrc.value.trim(), date: new Date().toISOString().slice(0, 10), sent: '' });
+      saveFixes(); renderFixes(); closeFixDlg();
+      if (!state.side) setSide(true);
+      toast('התיקון נשמר. אפשר לשלוח אותו לגיטהב מהלוח שבצד.');
+    });
+    el.fixRepo.addEventListener('change', function () { fixes.repo = el.fixRepo.value.trim(); saveFixes(); });
+    el.fixSend.addEventListener('click', sendFixes);
+    call('storage.get', { key: 'corrections' }).then(function (s) {
+      var v = s && (s.value !== undefined ? s.value : s);
+      if (v && typeof v === 'object' && Array.isArray(v.items)) {
+        fixes.items = v.items.filter(function (x) { return x && typeof x.text === 'string'; });
+        if (typeof v.repo === 'string' && v.repo) fixes.repo = v.repo;
+      }
+      renderFixes();
+    });
+    renderFixes();
+  }
+  function saveFixes() { call('storage.set', { key: 'corrections', value: { items: fixes.items, repo: fixes.repo } }); }
+  var fixReturn = null;
+  function openFixDlg(ctx) {
+    fixReturn = document.activeElement;
+    el.fixDlg.setAttribute('data-about', ctx.about || '');
+    el.fixDlg.setAttribute('data-refs', ctx.refs || '');
+    el.fixAbout.textContent = ctx.about + (ctx.refs ? '\n' + 'מקורות: ' + ctx.refs : '');
+    el.fixText.value = ''; el.fixSrc.value = '';
+    el.fixDlg.hidden = false;
+    el.fixText.focus();
+  }
+  function closeFixDlg() {
+    el.fixDlg.hidden = true;
+    if (fixReturn && fixReturn.focus && document.contains(fixReturn)) fixReturn.focus();
+    fixReturn = null;
+  }
+  function renderFixes() {
+    var pend = fixes.items.filter(function (x) { return !x.sent; }).length;
+    el.fixCount.textContent = fixes.items.length ? '(' + fmt(fixes.items.length) + ')' : '';
+    el.fixEmpty.hidden = fixes.items.length > 0;
+    el.fixList.innerHTML = '';
+    fixes.items.forEach(function (x, i) {
+      var li = document.createElement('li'); li.className = 'fix-item' + (x.sent ? ' is-sent' : '');
+      var a = document.createElement('p'); a.className = 'fix-about'; a.textContent = x.about || 'כללי'; li.appendChild(a);
+      var t = document.createElement('p'); t.className = 'fix-text'; t.textContent = x.text; li.appendChild(t);
+      var st = document.createElement('span'); st.className = 'fix-state'; st.textContent = x.sent ? 'נפתח בגיטהב ' + x.sent : 'ממתין לשליחה'; li.appendChild(st);
+      var del = document.createElement('button'); del.type = 'button'; del.className = 'icon-btn fix-del'; del.title = 'מחיקת התיקון'; del.setAttribute('aria-label', 'מחיקת התיקון');
+      del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+      del.addEventListener('click', function () { fixes.items.splice(i, 1); saveFixes(); renderFixes(); });
+      li.appendChild(del);
+      el.fixList.appendChild(li);
+    });
+    if (document.activeElement !== el.fixRepo) el.fixRepo.value = fixes.repo || '';
+    el.fixSend.disabled = !pend;
+    el.fixSend.textContent = pend ? 'שליחה לגיטהב (' + fmt(pend) + ')' : 'שליחה לגיטהב';
+  }
+  function issueUrl(repo, list) {
+    var title = list.length === 1 ? 'תיקון בקשרי דורות: ' + (list[0].about || 'כללי').slice(0, 70) : 'תיקונים בקשרי דורות (' + list.length + ')';
+    var body = 'נשלח מהתוסף "קשרי דורות" לאוצריא, גרסה ' + VERSION + '.\n';
+    list.forEach(function (x, i) {
+      body += '\n### ' + (i + 1) + '. ' + (x.about || 'כללי') + '\n';
+      if (x.refs) body += '- **מקורות בתוסף:** ' + x.refs + '\n';
+      body += '- **מה לא נכון:** ' + x.text.replace(/\s*\n\s*/g, ' ') + '\n';
+      if (x.src) body += '- **מקור לתיקון:** ' + x.src + '\n';
+    });
+    return 'https://github.com/' + repo + '/issues/new?title=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body);
+  }
+  function sendFixes() {
+    var pend = fixes.items.filter(function (x) { return !x.sent; });
+    if (!pend.length) return;
+    var repo = el.fixRepo.value.trim();
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo)) { toast('שם המאגר צריך להיות בצורה: שם-משתמש/שם-מאגר'); el.fixRepo.focus(); return; }
+    fixes.repo = repo; saveFixes();
+    el.fixSend.disabled = true;
+    call('app.getConnectivity', { forceRefresh: true }).then(function (c) {
+      if (c && c.isOnline === false) {
+        renderFixes();
+        toast(c.isOfflineMode ? 'אוצריא מוגדרת כרגע בלי אינטרנט. התיקונים שמורים, ואפשר לשלוח אותם כשיהיה חיבור.' : 'אין חיבור לאינטרנט כרגע. התיקונים שמורים, ואפשר לשלוח אותם כשיהיה חיבור.');
+        return;
+      }
+      var batch = [], url = null;
+      for (var i = 0; i < pend.length; i++) {
+        var tryB = batch.concat([pend[i]]), u = issueUrl(repo, tryB);
+        if (u.length > MAX_URL && batch.length) break;
+        batch = tryB; url = u;
+      }
+      return call('app.openUrl', { url: url }).then(function (ok) {
+        if (ok === true) {
+          var d = new Date().toISOString().slice(0, 10);
+          batch.forEach(function (x) { x.sent = d; });
+          saveFixes(); renderFixes();
+          var left = pend.length - batch.length;
+          toast('נפתח דף בגיטהב עם ' + (batch.length === 1 ? 'התיקון' : fmt(batch.length) + ' תיקונים') + '. כדי שיישלח, לוחצים שם על Submit new issue.' + (left ? ' נשארו ' + fmt(left) + ', ולחיצה נוספת תשלח גם אותם.' : ''));
+        } else {
+          renderFixes();
+          toast(ok === false ? 'הפתיחה בוטלה. התיקונים נשארו שמורים.' : 'לא הצלחתי לפתוח את גיטהב. התיקונים נשארו שמורים.');
+        }
+      });
+    });
+  }
+
+  // ---------------------------------------------------------------- פתיחת מקור
+  /*
+   * open (המקום לפתיחה) יכול לכלול "#N": מספר שורות אחרי הכותרת שנמצאה בתוכן העניינים.
+   * למשל "פרק לו#3" בשער הגלגולים: פסקה 3 אחרי "פרק לו"; "#10" בהקדמת הרמב"ם: שורה 10 בספר.
+   */
+  var tocCache = {};
+  var GV = { 'א': 1, 'ב': 2, 'ג': 3, 'ד': 4, 'ה': 5, 'ו': 6, 'ז': 7, 'ח': 8, 'ט': 9, 'י': 10, 'כ': 20, 'ל': 30, 'מ': 40, 'נ': 50, 'ס': 60, 'ע': 70, 'פ': 80, 'צ': 90, 'ק': 100, 'ר': 200, 'ש': 300, 'ת': 400 };
+  function gnum(x) { var n = 0; String(x || '').split('').forEach(function (c) { n += GV[c] || 0; }); return n; }
+  function nm(s) { return String(s || '').replace(/<[^>]+>/g, '').replace(/[\u0591-\u05C7]/g, '').replace(/[״"׳'`,.:;\-–()]/g, ' ').replace(/\s+/g, ' ').trim(); }
+  function splitOpen(open) { var m = /^(.*?)(?:#(\d+))?$/.exec(open || ''); return { place: m[1], off: m[2] ? +m[2] : 0 }; }
+  function isTalmudPage(bk) { return bk.c === 'בבלי' || bk.c === 'ראשונים'; }
+  function refQuery(bk, disp, open) {
+    var o = splitOpen(open).place;
+    switch (bk.c) {
+      case 'בבלי': case 'ראשונים': { var m = /^(\S+?)([.:])$/.exec(o); return bk.q + ' ' + (m ? m[1] + (m[2] === '.' ? ' א' : ' ב') : o); }
+      case 'ירושלמי': return 'ירושלמי ' + bk.n + ' ' + o;
+      case 'משנה': return 'משנה ' + bk.n + ' ' + o;
+      case 'תוספתא': return 'תוספתא ' + bk.n + ' ' + o;
+      case 'תנ"ך': return bk.n + ' ' + o.replace(':', ' ');
+      case 'מדרש': return bk.n + ' ' + o.replace(/,/g, ' ');
+      default: return null; // שער הגלגולים, הרמב"ם, סדר הדורות והזוהר נפתחים לפי תוכן העניינים, במקום המדויק
+    }
+  }
+  function titleOk(bk, title) {
+    var t = nm(title), want = nm(bk.q);
+    if (t === want) return 3;
+    if (bk.c === 'בבלי') return (t === nm(bk.n) || t === nm('תלמוד בבלי ' + bk.n)) ? 2 : 0;
+    if (bk.c === 'זוהר') return /(^| )(זוהר|זהר)( |$)/.test(t) && !/ על |חדש|תיקוני|הרקיע/.test(' ' + t + ' ') ? 1 : 0;
+    if (t.indexOf(want) >= 0 && !/ על /.test(' ' + t + ' ')) return 1;
+    return 0;
+  }
+  function openSource(bk, disp, open) {
+    var q = refQuery(bk, disp, open);
+    var tryResolve = q ? call('library.resolveRef', { ref: q, limit: 8 }) : Promise.resolve(null);
+    return tryResolve.then(function (hits) {
+      var best = null, bs = 0;
+      (Array.isArray(hits) ? hits : []).forEach(function (h) { var s = titleOk(bk, h.title); if (s > bs) { bs = s; best = h; } });
+      if (best) {
+        var args = best.bookUid ? { bookUid: best.bookUid, index: best.index } : { bookId: best.bookId, index: best.index };
+        return call('reader.openBook', args).then(function (ok) { return ok ? true : openByToc(bk, disp, open); });
+      }
+      return openByToc(bk, disp, open);
+    });
+  }
+  function findBook(bk) {
+    var queries = bk.c === 'זוהר' ? [bk.q, 'זוהר', 'זהר'] : [bk.q];
+    function attempt(i) {
+      if (i >= queries.length) return Promise.resolve(null);
+      return call('library.findBooks', { query: queries[i], limit: 15 }).then(function (list) {
+        var best = null, bs = 0;
+        (Array.isArray(list) ? list : []).forEach(function (b) { var s = titleOk(bk, b.title); if (s > bs) { bs = s; best = b; } });
+        return best || attempt(i + 1);
+      });
+    }
+    return attempt(0);
+  }
+  function tocOf(book) {
+    var key = book.bookUid || book.bookId;
+    if (tocCache[key]) return Promise.resolve(tocCache[key]);
+    var args = book.bookUid ? { bookUid: book.bookUid } : { bookId: book.bookId };
+    return call('library.getBookToc', args).then(function (t) { tocCache[key] = Array.isArray(t) ? t : []; return tocCache[key]; });
+  }
+  function flatToc(toc) {
+    var out = [];
+    (function walk(list) { (list || []).forEach(function (x) { out.push(x); if (x.children) walk(x.children); }); })(toc);
+    return out;
+  }
+  // כותרת שמתאימה לתווית אחת: "ח", "פרשה ח", "פרק ח", "סימן ח", "נח"...
+  function labelMatch(text, lab) {
+    var t = nm(text), L = nm(lab);
+    if (!L) return false;
+    if (t === L) return true;
+    var words = ['פרשה', 'פרשת', 'פרק', 'סימן', 'פסקא', 'פיסקא', 'פסקה', 'אות', 'מזמור', 'הקדמה', 'שער', 'ענין', 'פתיחתא'];
+    for (var i = 0; i < words.length; i++) if (t === words[i] + ' ' + L) return true;
+    return t.indexOf(L + ' ') === 0 && L.length > 2;
+  }
+  // מחזיר {index, exact}: exact=false כשנמצא רק הפרק ולא המקום עצמו
+  function tocIndex(bk, toc, open) {
+    var F = flatToc(toc), i, o = splitOpen(open), place = o.place;
+    function res(ix, exact) { return ix == null ? null : { index: ix + o.off, exact: exact }; }
+    if (!place) return res(F.length ? Math.min(F[0].index, 0) : 0, true);
+    if (isTalmudPage(bk)) {
+      var m = /^(\S+?)([.:])$/.exec(place); if (!m) return null;
+      var daf = m[1], amud = m[2] === '.' ? 'א' : 'ב';
+      for (i = 0; i < F.length; i++) {
+        var raw = String(F[i].text || '').replace(/<[^>]+>/g, '').replace(/[\u0591-\u05C7]/g, '').replace(/\s+/g, ' ').trim();
+        if (raw === 'דף ' + daf + m[2] || raw === daf + m[2]) return res(F[i].index, true);
+      }
+      var pats = ['דף ' + daf + ' ' + amud, daf + ' ' + amud, 'דף ' + daf + ' ע' + amud, daf + ' ע' + amud];
+      for (i = 0; i < F.length; i++) if (pats.indexOf(nm(F[i].text)) >= 0) return res(F[i].index, true);
+      // כשאין עמוד ב' בתוכן העניינים, הכותרת "דף X" היא עמוד א'
+      if (amud === 'א') for (i = 0; i < F.length; i++) { var t = nm(F[i].text); if (t === 'דף ' + daf || t === daf) return res(F[i].index, true); }
+      return null;
+    }
+    if (bk.c === 'מדרש' || bk.c === 'זוהר' || bk.c === 'שער הגלגולים' || bk.c === 'סדר הדורות') {
+      // כל תווית מחפשים אחרי מה שנמצא בתווית הקודמת
+      var labs = place.split(/,\s*/), from = 0, found = null, all = true;
+      for (var k = 0; k < labs.length; k++) {
+        var hit = -1;
+        for (i = from; i < F.length; i++) if (labelMatch(F[i].text, labs[k])) { hit = i; break; }
+        if (hit < 0) { all = false; break; }
+        found = F[hit].index; from = hit + 1;
+      }
+      return found == null ? null : res(found, all);
+    }
+    // תנ"ך, משנה, תוספתא, ירושלמי: פרק, ובתוכו הלכה/משנה/פסוק. כשאין כותרת לכל משנה או פסוק, כל אחד הוא שורה אחרי כותרת הפרק
+    var nums = place.match(/(?:פרק|הלכה|משנה)\s+(\S+)/g) || [];
+    var parts = nums.map(function (x) { return x.split(/\s+/)[1]; });
+    if (!parts.length && place.indexOf(':') > 0) parts = place.split(':');
+    var chap = parts[0], sub = parts[1];
+    var ci = -1;
+    for (i = 0; i < F.length; i++) { var tt = nm(F[i].text); if (tt === 'פרק ' + chap || tt === chap || tt.indexOf('פרק ' + chap + ' ') === 0) { ci = i; break; } }
+    if (ci < 0) return null;
+    if (sub) {
+      for (var j = ci + 1; j < F.length; j++) {
+        var s2 = nm(F[j].text);
+        if (/^פרק /.test(s2)) break;
+        if (s2 === sub || s2 === 'הלכה ' + sub || s2 === 'משנה ' + sub || s2 === 'פסוק ' + sub) return res(F[j].index, true);
+      }
+      if (bk.c !== 'ירושלמי') return res(F[ci].index + gnum(sub), true);
+      return res(F[ci].index, false);
+    }
+    return res(F[ci].index, true);
+  }
+  function openByToc(bk, disp, open) {
+    return findBook(bk).then(function (book) {
+      if (!book) return false;
+      return tocOf(book).then(function (toc) {
+        var r = tocIndex(bk, toc, open);
+        var ident = book.bookUid ? { bookUid: book.bookUid } : { bookId: book.bookId };
+        if (r) return call('reader.openBook', Object.assign({ index: r.index }, ident)).then(function (ok) {
+          if (ok && !r.exact) toast('הספר נפתח בפרק. המקום: ' + disp);
+          return !!ok;
+        });
+        if (bk.c === 'בבלי' || bk.c === 'ראשונים' || bk.c === 'משנה' || bk.c === 'תוספתא' || bk.c === 'ירושלמי' || bk.c === 'תנ"ך') {
+          return call('reader.openBookAtRef', Object.assign({ ref: splitOpen(open).place, index: 0 }, ident)).then(function (ok) { return !!ok; });
+        }
+        return call('reader.openBook', Object.assign({ index: 0 }, ident)).then(function (ok) {
+          if (ok) toast('הספר נפתח בתחילתו. המקום: ' + disp);
+          return !!ok;
+        });
+      });
+    });
+  }
+
+  var toastTimer = 0;
+  function toast(text) {
+    el.toast.textContent = text; el.toast.hidden = false;
+    clearTimeout(toastTimer); toastTimer = setTimeout(function () { el.toast.hidden = true; }, 4200);
+  }
+
+  window.__kd = { state: state, setFocus: setFocus, G: G, openSource: openSource, refQuery: refQuery, tocIndex: tocIndex, render: render };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();
