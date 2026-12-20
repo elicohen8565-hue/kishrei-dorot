@@ -189,6 +189,9 @@
 
   // ---------------------------------------------------------------- פריסה
   var NODE_H = 48, ROW_GAP = 124, GROUP_GAP = 44, NODE_GAP = 12;
+  var LABEL_PAD = 12;
+  // רוחב משוער של כותרת קבוצה (12-13 פיקסלים, מודגש)
+  function labelWidth(t) { return String(t || '').length * 7.4 + 4; }
   function nodeWidth(name, role) {
     var t = Math.max(String(name).length * 8.4, String(role || '').length * 6.4);
     var w = 24 + t + 36; // ריווח + טקסט + כפתור שלוש נקודות
@@ -233,14 +236,17 @@
         return;
       }
       var far = Math.abs(r) >= 2;
-      var blocks = list.map(function (gr) {
+      var blocks = list.map(function (gr, bi) {
         var cap = capOf(gr.key, caps, depth);
         var items = gr.items.slice(0, cap);
         if (far) items.sort(function (a, b) { var va = byP[a.via], vb = byP[b.via]; return (vb ? vb.x : 0) - (va ? va.x : 0); });
         var ws = items.map(function (it) { return W(it.p, it, gr.key); });
         var width = ws.reduce(function (s, w) { return s + w; }, 0) + NODE_GAP * Math.max(0, ws.length - 1);
         var extra = gr.items.length > cap ? 84 : 0;
-        return { gr: gr, items: items, ws: ws, width: width + extra, extra: extra, cap: cap };
+        // כותרת ארוכה עוברת לימין הקו שנכנס לכרטיס הראשון, ולכן שומרים לה מקום מימין לקבוצה
+        var lw = labelWidth(gr.title), w0 = ws[0] || 0;
+        var over = (bi === 0 || lw <= w0 / 2 - LABEL_PAD) ? 0 : Math.max(0, lw + LABEL_PAD - w0 / 2 - GROUP_GAP / 2);
+        return { gr: gr, items: items, ws: ws, width: width + extra + over, extra: extra, cap: cap, over: over };
       });
       var total = blocks.reduce(function (s, b) { return s + b.width; }, 0) + GROUP_GAP * (blocks.length - 1);
       var center = 0;
@@ -252,7 +258,12 @@
       }
       var x = center + total / 2; // מתחילים מימין (RTL)
       blocks.forEach(function (b) {
-        labels.push({ text: b.gr.title, x: x, y: y - NODE_H / 2 - 10, anchor: 'start', key: b.gr.key });
+        x -= b.over;
+        // הכותרת מעל הקבוצה, מימין. אם היא ארוכה ממחצית הכרטיס הראשון, היא הייתה נחתכת על ידי הקו
+        // שנכנס לאמצע הכרטיס, ולכן היא עוברת לימין הקו (ונמשכת ימינה)
+        var w0 = b.ws[0] || 0, lw = labelWidth(b.gr.title);
+        if (lw <= w0 / 2 - LABEL_PAD) labels.push({ text: b.gr.title, x: x, y: y - NODE_H / 2 - 10, anchor: 'start', key: b.gr.key });
+        else labels.push({ text: b.gr.title, x: x - w0 / 2 + LABEL_PAD, y: y - NODE_H / 2 - 10, anchor: 'end', key: b.gr.key });
         b.items.forEach(function (it, i) {
           var w = b.ws[i];
           var n = { p: it.p, x: x - w / 2, y: y, w: w, item: it, group: b.gr.key };
