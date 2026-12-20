@@ -8,6 +8,7 @@ def clean(s):
     s = re.sub(r'<[^>]+>', '', s); s = re.sub(r'&[a-z]+;', ' ', s); s = re.sub(r'\{[^}]*\}', '', s)
     s = re.sub(r'[\u0591-\u05C7]', lambda m: '' if m.group() not in '\u05be\u05c0\u05c3' else ' ', s)
     s = s.replace('׀',' ').replace('׃','')
+    s = re.sub(r'\*?\([^)]*\)', ' ', s); s = s.replace('[', '').replace(']', '')
     return re.sub(r'\s+', ' ', s).strip()
 def text(bk):
     if bk not in _c: _c[bk] = json.load(open('work/texts/dl/Tanakh_%s.json' % BF[bk]))['text']

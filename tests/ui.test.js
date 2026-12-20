@@ -338,6 +338,10 @@ async function page(opts) {
   check(has(KG.TYPE.PARENT, 'יפת', 'גמר') && has(KG.TYPE.PARENT, 'כוש', 'נמרוד') && has(KG.TYPE.PARENT, 'יקטן', 'אלמודד'), 'תולדות בני נח (בראשית י)');
   check(has(KG.TYPE.PARENT, 'צלפחד', 'מחלה') && find('מחלה').fem, 'בנות צלפחד');
   check(G.E.filter(e => e.t === KG.TYPE.PARENT && DATA.books[e.refs[0][0]].c === 'תנ"ך').length > 600, 'מאות קשרי הורים מהתנ"ך');
+  check(has(KG.TYPE.PARENT, 'יואל בן שמואל', 'הימן המשורר') && has(KG.TYPE.PARENT, 'גרשם', 'שבאל בן גרשם'), 'דברי הימים: הימן נכד שמואל, ושבאל בן גרשום בן משה');
+  check(has(KG.TYPE.PARENT, 'אלישמע בן עמיהוד', 'נון') && has(KG.TYPE.PARENT, 'נון', 'יהושע'), 'דברי הימים א ז: שושלת יהושע בן נון');
+  check(has(KG.TYPE.PARENT, 'ירחמאל', 'רם בן ירחמאל') && has(KG.TYPE.SPOUSE, 'ירחמאל', 'עטרה'), 'דברי הימים א ב: בני ירחמאל ואשתו עטרה');
+  check(has(KG.TYPE.PARENT, 'בתואל', 'לבן') && has(KG.TYPE.PARENT, 'צפור (אבי בלק)', 'בלק'), '"פלוני בן פלוני" בכל התנ"ך');
   // דורות מאוחרים: גאונים, ראשונים, אחרונים ומחברי זמננו
   check(has(KG.TYPE.PARENT, 'רב שרירא גאון', 'רב האי גאון'), 'רב שרירא אביו של רב האי גאון');
   check(has(KG.TYPE.TEACHER, 'האר"י', 'רבי חיים ויטאל'), 'האר"י רבו של רבי חיים ויטאל');
