@@ -230,6 +230,26 @@ for sub, a, b, h, p, words, dbt, note in SOUL:
     pa = person(a[0], a[2:], LATER_ERA.get(a) or ('תנ"ך' if a[0] == 'T' else None))
     pb = person(b[0], b[2:], LATER_ERA.get(b) or ('תנ"ך' if b[0] == 'T' else None))
     edge(sub, pa, pb, 'd' if dbt else 'x', [ref])
+# 8. גאונים, ראשונים, אחרונים ומחברי זמננו (ach_curated): כל ציטוט נבדק מול לשון הספר
+from ach_curated import REL as ACH, PER as ACH_PER, EXISTING as ACH_EXIST
+import ach_verify as AV
+ACH_ORDER = {'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SB': 9, 'YY': 9.5}
+def ach_pid(n):
+    if n in ACH_EXIST:
+        pid = ACH_EXIST[n]
+        if pid not in P: person(pid[0], pid[2:], ACH_PER[n])
+        return pid
+    return person('L', n, ACH_PER[n])
+ach_n = 0
+for t, a, b, src, quote, flag, note in ACH:
+    hits = AV.find(src, quote)
+    assert hits, ('ach quote not found', src, a, b, quote)
+    i = hits[0]
+    co, name, q, _ = AV.SRC[src]
+    bid = book_id(co, name, q)
+    ref = ((ACH_ORDER[src], 0, i, 0), bid, AV.place(src, i), '#' + str(i), note or None)
+    edge(t, ach_pid(a), ach_pid(b), flag, [ref]); ach_n += 1
+print('later generations:', ach_n, 'relations')
 # ---------- eras ----------
 TANNA_HINT = set()
 for t, a, b, kind, loc, words in CHAIN:
@@ -254,7 +274,7 @@ for nm in ['רב','שמואל','רבי יוחנן','ריש לקיש','רבי ח�
     pid = 'C:' + canon(nm)
     if pid in P: P[pid]['era'] = 'דור המעבר' if nm in ('רבי חייא','רבי אפס','בר קפרא','רבן גמליאל ברבי','רבי שמעון ברבי','רבי חנינא בר חמא','רבי ינאי','רבי הושעיה') else 'אמוראים'
 # ---------- fixes after the deep check ----------
-ERANK = {'תנ"ך':0,'אנשי כנסת הגדולה והזוגות':1,'תנאים':2,'דור המעבר':3,'אמוראים':4,'גאונים':5,'ראשונים':6,'אחרונים':7}
+ERANK = {'תנ"ך':0,'אנשי כנסת הגדולה והזוגות':1,'תנאים':2,'דור המעבר':3,'אמוראים':4,'גאונים':5,'ראשונים':6,'אחרונים':7,'מחברי זמננו':8}
 def er(pid): return ERANK.get(P[pid]['era'] or '')
 # 1. מי שאומר בשם חכם מאוחר ממנו הוא אמורא בשם זה ולא התנא (למשל "רבי חייא בשם רבי יוחנן" בירושלמי)
 for k in list(E):
@@ -306,9 +326,9 @@ print('doubts resolved', resolved, 'kept with explanation', kept, 'doubtful left
 # ---------- output ----------
 used = set()
 for e in E.values(): used.add(e['a']); used.add(e['b'])
-ids = sorted(used, key=lambda x: (x[0] != 'T', P[x]['n']))
+ids = sorted(used, key=lambda x: ({'T': 0, 'C': 1, 'L': 2}.get(x[0], 3), P[x]['n']))
 IX = {pid: i for i, pid in enumerate(ids)}
-ERAS = ['תנ"ך','אנשי כנסת הגדולה והזוגות','תנאים','דור המעבר','אמוראים','גאונים','ראשונים','אחרונים','']
+ERAS = ['תנ"ך','אנשי כנסת הגדולה והזוגות','תנאים','דור המעבר','אמוראים','גאונים','ראשונים','אחרונים','מחברי זמננו','']
 persons = [[P[pid]['n'], ERAS.index(P[pid]['era'] or '') if (P[pid]['era'] or '') in ERAS else len(ERAS) - 1] + ([1] if pid[2:] in WOMEN else []) for pid in ids]
 TYPES = ['parent','teacher','quote','sibling','inlaw','uncle','spouse','gilgul','ibbur','nitzotz','shoresh']
 edges = []

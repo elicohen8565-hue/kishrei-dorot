@@ -1,0 +1,65 @@
+# -*- coding: utf-8 -*-
+"""בודק כל ציטוט ב-ach_curated מול לשון הספר, ומחשב את המקום לפתיחה באוצריא (מספר שורה) ואת הכיתוב להצגה."""
+import re, os
+TX = os.environ.get('KD_TEXTS', 'work/texts')
+SRC = {
+    'SH':  ('סדר הדורות', 'סדר הדורות', 'סדר הדורות', 'סדר הדורות.txt'),
+    'KH':  ('קורא הדורות', 'קורא הדורות', 'קורא הדורות', 'קורא הדורות.txt'),
+    'IRS': ('אגרת רב שרירא', 'אגרת רב שרירא גאון', 'אגרת רב שרירא גאון', 'אגרת רב שרירא גאון.txt'),
+    'SB':  ('שבחי הבעש"ט', 'שבחי הבעש"ט', 'שבחי הבעשט', 'שבחי הבעשט.txt'),
+    'YY':  ('ילקוט יוסף', 'קיצור שולחן ערוך ילקוט יוסף', 'ילקוט יוסף קיצור שולחן ערוך', 'ילקוט יוסף קיצור שולחן ערוך.txt'),
+}
+def norm(s):
+    s = re.sub(r'<[^>]+>', '', s)
+    s = s.replace('״', '"').replace('׳', "'").replace("''", '"')
+    return re.sub(r'\s+', ' ', s).strip()
+_cache = {}
+def lines(src):
+    if src not in _cache:
+        _cache[src] = open(os.path.join(TX, SRC[src][3]), encoding='utf-8').read().split('\n')
+    return _cache[src]
+def heb_year(x):
+    x = x.replace('"', '')
+    return x if len(x) < 2 else x[:-1] + '"' + x[-1]
+ORD = ['הראשון','השני','השלישי','הרביעי','החמישי','הששי','השביעי','השמיני','התשיעי','העשירי']
+def place(src, i):
+    L = lines(src)
+    if src == 'SH':
+        sec = h4 = None; mil = 0
+        for j in range(i, -1, -1):
+            t = L[j]
+            if h4 is None:
+                m = re.match(r'<h4>פרק (.*?)</h4>', t)
+                if m: h4 = m.group(1)
+            m2 = re.match(r'<h2>(.*?)</h2>', t)
+            if m2: sec = m2.group(1); break
+        if sec == 'סדר ימות עולם':
+            m = 'ה' if i >= 2010 else 'ד' if i >= 1401 else ''
+            return 'ימות עולם, ' + (m + '"א ' if m else '') + heb_year(h4 or '')
+        return sec or 'סדר הדורות'
+    if src == 'KH':
+        n = 0
+        for j in range(i + 1):
+            if '<b>הפרק</b>' in L[j]: n += 1
+        return 'הפרק ' + ORD[n - 1] if 0 < n <= len(ORD) else 'קורא הדורות'
+    if src == 'IRS':
+        for j in range(i, -1, -1):
+            m = re.match(r'<h2>\s*(.*?)\s*</h2>', L[j])
+            if m: return 'חלק ' + m.group(1)
+        return 'אגרת רב שרירא'
+    if src == 'SB':
+        for j in range(i, -1, -1):
+            m = re.match(r'<h3>(.*?)</h3>', L[j])
+            if m: return m.group(1)
+            if L[j].startswith('<h2>הקדמה'): return 'הקדמה'
+        return 'שבחי הבעש"ט'
+    if src == 'YY':
+        for j in range(i, -1, -1):
+            m = re.match(r'<h4>\s*(.*?)\s*</h4>', L[j])
+            if m: return m.group(1).replace("''", '"')
+        return 'ילקוט יוסף'
+def find(src, quote):
+    q = norm(quote)
+    L = lines(src)
+    hits = [i for i, l in enumerate(L) if q in norm(l)]
+    return hits

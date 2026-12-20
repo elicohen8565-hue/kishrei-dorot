@@ -57,7 +57,7 @@
     var nRefs = G.E.reduce(function (s, e) { return s + e.n; }, 0);
     var nSoul = G.E.filter(function (e) { return KG.isSoul(e.t); }).length;
     el.stats.textContent = fmt(nPeople) + ' דמויות · ' + fmt(nEdges) + ' קשרים (מהם ' + fmt(nSoul) + ' משער הגלגולים) · ' + fmt(nRefs) + ' מראי מקומות';
-    ['משה', 'דוד', 'רבקה', 'הלל', 'רבן יוחנן בן זכאי', 'רבי עקיבא', 'רבי יהודה הנשיא', 'רבי יוחנן', 'רב', 'שמואל', 'אביי', 'רב אשי', 'קין', 'רבי חיים ויטאל'].forEach(function (name) {
+    ['משה', 'דוד', 'רבקה', 'הלל', 'רבן יוחנן בן זכאי', 'רבי עקיבא', 'רבי יהודה הנשיא', 'רבי יוחנן', 'רב', 'שמואל', 'אביי', 'רב אשי', 'רב האי גאון', 'רש"י', 'הרא"ש', 'האר"י', 'רבי חיים ויטאל'].forEach(function (name) {
       var p = byName(name); if (p == null) return;
       var b = document.createElement('button'); b.type = 'button';
       b.textContent = name;
@@ -355,28 +355,71 @@
   // ---------------------------------------------------------------- הגדלה והזזה
   var moved = false;
   function bindCanvas() {
-    var drag = null;
+    /*
+     * עכבר: גרירה מזיזה. משטח מגע במחשב נייד: שתי אצבעות גוללות (למעלה, למטה ולצדדים),
+     * וקירוב או הרחקה של האצבעות מגדילים ומקטינים. הדפדפן שולח את הצביטה כ"גלגלת עם Ctrl",
+     * ולכן גם Ctrl עם גלגלת העכבר מגדיל. מסך מגע: אצבע אחת מזיזה, שתי אצבעות מגדילות.
+     */
+    var drag = null, pts = {}, pinch = null;
+    function nPts() { return Object.keys(pts).length; }
+    function pinchInfo() {
+      var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]];
+      return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    }
     el.canvas.addEventListener('pointerdown', function (e) {
-      if (e.button !== 0 || e.target.closest('.zoom, .empty')) return;
-      drag = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y, id: e.pointerId }; moved = false;
+      if (e.target.closest('.zoom, .empty')) return;
+      if (e.pointerType === 'touch') {
+        pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (nPts() === 2) { drag = null; pinch = pinchInfo(); moved = true; closeBubble(true); return; }
+      } else if (e.button !== 0) return;
+      if (nPts() <= 1) { drag = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y, id: e.pointerId }; moved = false; }
     });
     window.addEventListener('pointermove', function (e) {
+      if (pts[e.pointerId]) pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (pinch && nPts() >= 2) {
+        var now = pinchInfo(), r = el.canvas.getBoundingClientRect();
+        state.view.x += now.x - pinch.x; state.view.y += now.y - pinch.y;
+        zoomAt(now.x - r.left, now.y - r.top, now.d / pinch.d);
+        pinch = now; return;
+      }
       if (!drag || e.pointerId !== drag.id) return;
       var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
       if (!moved) { moved = true; el.canvas.classList.add('dragging'); closeBubble(true); }
       state.view.x = drag.vx + dx; state.view.y = drag.vy + dy; applyView();
     });
-    window.addEventListener('pointerup', function () {
-      if (!drag) return; drag = null; el.canvas.classList.remove('dragging');
+    function up(e) {
+      if (pts[e.pointerId]) { delete pts[e.pointerId]; if (nPts() < 2) pinch = null; }
+      if (!drag && !pinch && nPts() === 0) { setTimeout(function () { moved = false; }, 0); }
+      if (!drag || e.pointerId !== drag.id) return;
+      drag = null; el.canvas.classList.remove('dragging');
       setTimeout(function () { moved = false; }, 0);
-    });
+    }
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
     el.canvas.addEventListener('wheel', function (e) {
       if (state.focus == null) return;
       e.preventDefault();
-      var r = el.canvas.getBoundingClientRect();
-      zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-e.deltaY * 0.0015));
+      var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.canvas.clientHeight || 600 : 1;
+      var dx = e.deltaX * unit, dy = e.deltaY * unit;
+      if (e.ctrlKey || e.metaKey) {
+        // צביטה במשטח המגע, או Ctrl עם גלגלת
+        var r = el.canvas.getBoundingClientRect();
+        zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01));
+        return;
+      }
+      if (e.shiftKey && !dx) { dx = dy; dy = 0; }
+      state.view.x -= dx; state.view.y -= dy; applyView(); closeBubble(true);
     }, { passive: false });
+    // ספארי ב־Mac שולח את הצביטה כאירועי gesture
+    var g0 = null;
+    el.canvas.addEventListener('gesturestart', function (e) { e.preventDefault(); g0 = 1; });
+    el.canvas.addEventListener('gesturechange', function (e) {
+      e.preventDefault(); if (g0 == null) return;
+      var r = el.canvas.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, e.scale / g0); g0 = e.scale;
+    });
+    el.canvas.addEventListener('gestureend', function (e) { e.preventDefault(); g0 = null; });
     el.zoomIn.addEventListener('click', function () { zoomCenter(1.25); });
     el.zoomOut.addEventListener('click', function () { zoomCenter(0.8); });
     el.zoomFit.addEventListener('click', function () { fit(true); });
@@ -485,7 +528,10 @@
     el.bubble.style.left = x + 'px'; el.bubble.style.top = y + 'px';
   }
   var CORPUS_LABEL = { 'תנ"ך': 'תנ"ך', 'משנה': 'משנה', 'תוספתא': 'תוספתא', 'מדרש': 'מדרש', 'זוהר': 'זוהר', 'ירושלמי': 'תלמוד ירושלמי', 'בבלי': 'תלמוד בבלי', 'ראשונים': 'ראשונים',
-    'רמב"ם': 'רמב"ם', 'שער הגלגולים': 'שער הגלגולים', 'סדר הדורות': 'סדר הדורות' };
+    'רמב"ם': 'רמב"ם', 'שער הגלגולים': 'שער הגלגולים', 'סדר הדורות': 'סדר הדורות', 'אגרת רב שרירא': 'אגרת רב שרירא גאון',
+    'קורא הדורות': 'קורא הדורות', 'שבחי הבעש"ט': 'שבחי הבעש"ט', 'ילקוט יוסף': 'ילקוט יוסף' };
+  // ספרים שכל הקבוצה שלהם היא ספר אחד: על הכפתור מופיע רק המקום
+  var ONE_BOOK = { 'סדר הדורות': 1, 'שער הגלגולים': 1, 'אגרת רב שרירא': 1, 'קורא הדורות': 1, 'שבחי הבעש"ט': 1, 'ילקוט יוסף': 1 };
   function relBlock(e) {
     var box = document.createElement('section'); box.className = 'rel rel-' + KG.kindOfType(e.t);
     var h = document.createElement('p'); h.className = 'rel-text'; h.textContent = KG.relationText(G, e); box.appendChild(h);
@@ -495,7 +541,7 @@
     var notes = document.createElement('div'); notes.className = 'rel-notes';
     KG.flagNotes(e).forEach(function (nt) { var d = document.createElement('span'); d.className = 'note ' + nt.kind; d.textContent = nt.text; notes.appendChild(d); });
     box.appendChild(notes);
-    // המקורות כבר ממוינים לפי סדר הספרים: תנ"ך, משנה, תוספתא, מדרש, ירושלמי, בבלי, רמב"ם, שער הגלגולים, סדר הדורות
+    // המקורות כבר ממוינים לפי סדר הספרים: תנ"ך, משנה, תוספתא, מדרש, ירושלמי, בבלי, אגרת רב שרירא, ראשונים, רמב"ם, שער הגלגולים, סדר הדורות, קורא הדורות ואילך
     var lastCorpus = null, wrap = null;
     e.refs.forEach(function (r) {
       var bk = G.books[r[0]];
@@ -506,7 +552,7 @@
         wrap = document.createElement('div'); wrap.className = 'srcs'; grp.appendChild(wrap); box.appendChild(grp);
       }
       var b = document.createElement('button'); b.type = 'button'; b.className = 'src';
-      b.textContent = (bk.c === 'סדר הדורות' || bk.c === 'שער הגלגולים' ? '' : bk.n + ' ') + r[1];
+      b.textContent = (ONE_BOOK[bk.c] ? '' : bk.n + ' ') + r[1];
       b.title = 'פתיחה בספר';
       b.addEventListener('click', function () {
         b.disabled = true;
@@ -536,7 +582,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.2.1';
+  var VERSION = '1.3.0';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };

@@ -13,7 +13,7 @@ const G = KG.build(DATA);
 check(G.P.length > 500, 'יש מאות דמויות: ' + G.P.length);
 check(G.E.every(e => e.refs.length >= 1), 'לכל קשר יש לפחות מקור אחד');
 check(G.E.every(e => e.a !== e.b), 'אין קשר של אדם לעצמו');
-const ORDER = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'מדרש': 3.5, 'זוהר': 3.7, 'ירושלמי': 4, 'בבלי': 5, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8 };
+const ORDER = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'מדרש': 3.5, 'זוהר': 3.7, 'ירושלמי': 4, 'בבלי': 5, 'אגרת רב שרירא': 5.2, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8, 'קורא הדורות': 8.5, 'שבחי הבעש"ט': 9, 'ילקוט יוסף': 9.5 };
 // מדרשי הלכה לפני הזוהר והירושלמי, ומדרשי אגדה אחרי הירושלמי: בודקים את הסדר בלי המדרשים, ואת המדרשים לפי מקומם בטבלת הספרים
 const MAIN = e => e.refs.filter(r => !/^(מדרש|זוהר)$/.test(DATA.books[r[0]].c));
 check(G.E.every(e => MAIN(e).every((r, i, L) => i === 0 || ORDER[DATA.books[r[0]].c] >= ORDER[DATA.books[L[i - 1][0]].c])), 'המקורות ממוינים לפי סדר הספרים');
@@ -92,6 +92,7 @@ function mockHost(window, opts) {
           if (/^יבמות/.test(args.ref)) return ok([{ bookId: 'רש"י על יבמות', title: 'רש"י על יבמות', index: 5 }, { bookId: 'יבמות', bookUid: 'id:7', title: 'יבמות', index: 1234 }]);
           return ok([]);
         case 'library.findBooks':
+          if (args.query === 'קורא הדורות') return ok([{ bookId: 'קורא הדורות', title: 'קורא הדורות' }]);
           if (args.query === 'סדר הדורות') return ok([{ bookId: 'סדר הדורות', title: 'סדר הדורות' }]);
           if (args.query === 'בראשית רבה') return ok([{ bookId: 'בראשית רבה', title: 'בראשית רבה' }]);
           if (args.query === 'שער הגלגולים') return ok([{ bookId: 'שער הגלגולים', title: 'שער הגלגולים' }]);
@@ -156,7 +157,7 @@ async function page(opts) {
   check(/רמב"ם/.test(bub.textContent), 'המקור: רמב"ם');
   // מקורות בבועה ממוינים: אבות (משנה) לפני רמב"ם, כשיש
   const corpora = Array.from(bub.querySelectorAll('.src-corpus')).map(x => x.textContent);
-  const CO = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'מדרש': 3.5, 'זוהר': 3.7, 'תלמוד ירושלמי': 4, 'תלמוד בבלי': 5, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8 };
+  const CO = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'מדרש': 3.5, 'זוהר': 3.7, 'תלמוד ירושלמי': 4, 'תלמוד בבלי': 5, 'אגרת רב שרירא גאון': 5.2, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8, 'קורא הדורות': 8.5, 'שבחי הבעש"ט': 9, 'ילקוט יוסף': 9.5 };
   check(corpora.join('|') === corpora.slice().sort((a, b) => CO[a] - CO[b]).join('|'), 'סדר הקבוצות בבועה לפי סדר הדורות');
   // Escape סוגר
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
@@ -326,6 +327,44 @@ async function page(opts) {
   check(w2.document.querySelector('[data-filter=quo]').getAttribute('aria-pressed') === 'false', 'שחזור המסננים');
   const w3 = await page({ saved: { focus: 'רבי עקיבא', show: { fam: true, tea: true, quo: true, soul: false }, depth: 9, side: false } });
   check(w3.document.querySelector('[data-filter=soul]').getAttribute('aria-pressed') === 'false' && w3.document.querySelector('[data-depth="9"]').getAttribute('aria-checked') === 'true' && w3.document.getElementById('side').hidden, 'שחזור עץ מלא, גלגולים ולוח');
+  // דורות מאוחרים: גאונים, ראשונים, אחרונים ומחברי זמננו
+  check(has(KG.TYPE.PARENT, 'רב שרירא גאון', 'רב האי גאון'), 'רב שרירא אביו של רב האי גאון');
+  check(has(KG.TYPE.TEACHER, 'האר"י', 'רבי חיים ויטאל'), 'האר"י רבו של רבי חיים ויטאל');
+  check(has(KG.TYPE.PARENT, 'הרא"ש', 'הטור (רבנו יעקב בן הרא"ש)'), 'הרא"ש אביו של בעל הטורים');
+  check(has(KG.TYPE.PARENT, 'רבי עובדיה יוסף', 'רבי יצחק יוסף'), 'רבי עובדיה יוסף אביו של רבי יצחק יוסף');
+  check(G.P.some(p => p.era === G.eras.indexOf('מחברי זמננו')) && G.P.some(p => p.era === G.eras.indexOf('אחרונים')) && G.P.some(p => p.era === G.eras.indexOf('גאונים')), 'יש דמויות מגאונים, אחרונים ומחברי זמננו');
+  const khBook = DATA.books.findIndex(b => b.c === 'קורא הדורות');
+  const khEdge = G.E.find(e => e.refs.some(r => r[0] === khBook));
+  check(khBook >= 0 && khEdge, 'יש קשרים ממקור קורא הדורות');
+  if (khEdge) {
+    const r = khEdge.refs.find(r => r[0] === khBook);
+    calls.length = 0;
+    await w.__kd.openSource(DATA.books[khBook], r[1], r[2]);
+    const ok = calls.find(c => c[0] === 'reader.openBook');
+    check(ok && ok[1].bookId === 'קורא הדורות' && ok[1].index === +r[2].slice(1), 'מקור מקורא הדורות נפתח בשורה הנכונה (' + r[1] + ')');
+  }
+  // משטח מגע: שתי אצבעות גוללות, צביטה מגדילה
+  w.__kd.setFocus(find('רש"י').i, true);
+  const cv = d.getElementById('canvas');
+  const v0 = { x: w.__kd.state.view.x, y: w.__kd.state.view.y, k: w.__kd.state.view.k };
+  cv.dispatchEvent(new w.WheelEvent('wheel', { deltaY: 40, deltaX: 0, bubbles: true, cancelable: true }));
+  check(w.__kd.state.view.y === v0.y - 40 && w.__kd.state.view.k === v0.k, 'שתי אצבעות במשטח המגע גוללות למטה בלי לשנות גודל');
+  cv.dispatchEvent(new w.WheelEvent('wheel', { deltaX: 30, deltaY: 0, bubbles: true, cancelable: true }));
+  check(w.__kd.state.view.x === v0.x - 30, 'שתי אצבעות גוללות גם לצדדים');
+  const k1 = w.__kd.state.view.k;
+  cv.dispatchEvent(new w.WheelEvent('wheel', { deltaY: -20, ctrlKey: true, clientX: 500, clientY: 400, bubbles: true, cancelable: true }));
+  check(w.__kd.state.view.k > k1, 'הרחקת אצבעות (צביטה) מגדילה');
+  const k2 = w.__kd.state.view.k;
+  cv.dispatchEvent(new w.WheelEvent('wheel', { deltaY: 20, ctrlKey: true, clientX: 500, clientY: 400, bubbles: true, cancelable: true }));
+  check(w.__kd.state.view.k < k2, 'קירוב אצבעות מקטין');
+  // מסך מגע: צביטה בשתי אצבעות
+  const PE = w.PointerEvent || w.MouseEvent;
+  function pe(type, id, x, y, tgt) { const e = new PE(type, { clientX: x, clientY: y, bubbles: true, button: 0 }); Object.defineProperty(e, 'pointerId', { value: id }); Object.defineProperty(e, 'pointerType', { value: 'touch' }); (tgt || w).dispatchEvent(e); }
+  const k3 = w.__kd.state.view.k;
+  pe('pointerdown', 1, 400, 400, cv); pe('pointerdown', 2, 500, 400, cv);
+  pe('pointermove', 2, 600, 400);
+  pe('pointerup', 1, 400, 400); pe('pointerup', 2, 600, 400);
+  check(w.__kd.state.view.k > k3, 'צביטה במסך מגע מגדילה');
   // כל הדמויות נפרסות בלי שגיאה
   let bad = 0;
   for (const p of G.P) { try { w.__kd.setFocus(p.i, false); } catch (e) { bad++; if (bad < 3) console.log(p.name, e.message); } }
