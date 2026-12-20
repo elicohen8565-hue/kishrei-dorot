@@ -265,6 +265,56 @@ for t, a, b, bk, c, v, words, note in TFULL:
     INV = {'זבולון': 'זבלון', 'עובד': 'עבד'}
     edge(t, person('T', INV.get(a, a), 'תנ"ך'), person('T', INV.get(b, b), 'תנ"ך'), 'x', [ref]); tn += 1
 print('tanach verse by verse:', tn, 'relations')
+# 10. ראשונים ואחרונים על התנ"ך (com_curated): כל ציטוט נבדק מול לשון המפרש בספרייה, וכל פסוק מול לשון הפסוק
+import com_curated as CC, com_lib as CL
+WOMEN |= CC.FEM
+INV2 = {'זבולון': 'זבלון', 'עובד': 'עבד'}
+def must(name):
+    pid = 'T:' + INV2.get(name, name); assert pid in P and any(pid in (e['a'], e['b']) for e in E.values()), ('com: no person', name); return pid
+def com_ref(x):
+    if isinstance(x, CL.S):
+        x.check()
+        nm, co, order = CL.CM[x.cm]
+        q = os.path.basename(CL.cfile(x.cm, x.bk))[:-4]
+        bk2 = OTZ_TAN.get(x.bk, x.bk)
+        bid = book_id(co, nm + ' על ' + bk2, q)
+        return ((order, TNI.get(bk2, 99), x.c, x.v), bid, f'{gem(x.c)}, {gem(x.v)}', f'{gem(x.c)}:{gem(x.v)}', '"' + CL.norm(x.quote) + '"')
+    s_ = tverse(x.bk, x.c, x.v); assert all(w in s_ for w in x.words), ('com verse', x.bk, x.c, x.v, x.words)
+    bk2 = OTZ_TAN.get(x.bk, x.bk); bid = book_id('תנ"ך', bk2, bk2)
+    return ((1, TNI.get(bk2, 99), x.c, x.v), bid, f'{gem(x.c)}, {gem(x.v)}', f'{gem(x.c)}:{gem(x.v)}')
+CNOTE = {}
+def cnote(k, note, doubt):
+    if note: CNOTE[k] = ('נשאר בספק: ' if doubt else 'הוכרע: ') + note
+SYM = ('sibling', 'spouse')
+def ekey(t, a, b):
+    if t in SYM and (t, b, a) in E: return (t, b, a)
+    return (t, a, b)
+AKA = []
+cm_n = collections.Counter()
+for t, a, b, srcs, note, flag in CC.ADDS:
+    pa = person('T', INV2.get(a, a), 'תנ"ך'); pb = person('T', INV2.get(b, b), 'תנ"ך')
+    k = ekey(t, pa, pb)
+    edge(t, k[1], k[2], flag, [com_ref(x) for x in srcs]); cnote(k, note, flag == 'd'); cm_n['add'] += 1
+for keep, drop, srcs, note in CC.MERGES:
+    pk, pd = must(keep), must(drop)
+    for k in list(E):
+        e = E[k]
+        if pd not in (e['a'], e['b']): continue
+        del E[k]
+        a2 = pk if e['a'] == pd else e['a']; b2 = pk if e['b'] == pd else e['b']
+        if a2 == b2: continue
+        k2 = ekey(e['t'], a2, b2)
+        if k2 in E: E[k2]['r'].update(e['r']); E[k2]['f'] |= e['f']; E[k2]['n'] = len(E[k2]['r'])
+        else: e['a'], e['b'] = k2[1], k2[2]; E[k2] = e
+        if k in CNOTE: CNOTE[k2] = CNOTE.pop(k)
+    AKA.append((pk, re.sub(r' \(.*\)$', '', P[pd]['n']), [com_ref(x) for x in srcs], note)); cm_n['merge'] += 1
+for t, a, b, srcs, note in CC.REFS:
+    k = ekey(t, must(a), must(b)); assert k in E, ('com REF: no edge', t, a, b)
+    for r in [com_ref(x) for x in srcs]: E[k]['r'][(r[0], r[1], r[3])] = r
+    E[k]['n'] = len(E[k]['r']); cnote(k, note, 'd' in E[k]['f']); cm_n['ref'] += 1
+for person_, alias, srcs, note in CC.ALIASES:
+    AKA.append((must(person_), alias, [com_ref(x) for x in srcs], note)); cm_n['alias'] += 1
+print('commentators:', dict(cm_n))
 # אחים: בני אותו הורה בתנ"ך. המקור הוא הפסוקים שמהם ידוע ההורה של כל אחד.
 kids_of = collections.defaultdict(dict)
 for k, e in E.items():
@@ -370,8 +420,15 @@ for e in E.values():
     rs = sorted(e['r'].values(), key=lambda r: r[0])
     flags = ''.join(sorted(e['f']))
     note = NOTE.get((e['t'], e['a'], e['b']))
+    cn = CNOTE.get((e['t'], e['a'], e['b']))
+    if cn: note = (note + ' · ' + cn) if note else cn
     edges.append([TYPES.index(e['t']), IX[e['a']], IX[e['b']], flags, len(rs), [[r[1], r[2], r[3]] + ([r[4]] if len(r) > 4 and r[4] else []) for r in rs[:80]]] + ([note] if note else []))
-data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL, 'edges': edges}
+aka = []
+for pid, alias, rs, note in AKA:
+    if pid not in IX: continue
+    rs = sorted(rs, key=lambda r: r[0])
+    aka.append([IX[pid], alias, [[r[1], r[2], r[3]] + ([r[4]] if len(r) > 4 and r[4] else []) for r in rs]] + ([note] if note else []))
+data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL, 'edges': edges, 'aka': aka}
 json.dump(data, open('work/data.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 st = collections.Counter((TYPES[e[0]], e[3]) for e in edges)
 print('persons', len(persons), 'edges', len(edges)); print(st)

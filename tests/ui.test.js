@@ -16,8 +16,10 @@ check(G.E.every(e => e.a !== e.b), 'אין קשר של אדם לעצמו');
 const ORDER = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'מדרש': 3.5, 'זוהר': 3.7, 'ירושלמי': 4, 'בבלי': 5, 'אגרת רב שרירא': 5.2, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8, 'קורא הדורות': 8.5, 'שבחי הבעש"ט': 9, 'ילקוט יוסף': 9.5 };
 // מדרשי הלכה לפני הזוהר והירושלמי, ומדרשי אגדה אחרי הירושלמי: בודקים את הסדר בלי המדרשים, ואת המדרשים לפי מקומם בטבלת הספרים
 const MAIN = e => e.refs.filter(r => !/^(מדרש|זוהר)$/.test(DATA.books[r[0]].c));
-check(G.E.every(e => MAIN(e).every((r, i, L) => i === 0 || ORDER[DATA.books[r[0]].c] >= ORDER[DATA.books[L[i - 1][0]].c])), 'המקורות ממוינים לפי סדר הספרים');
-check(DATA.books.every(b => ORDER[b.c] != null), 'לכל ספר יש מקום בסדר הדורות');
+const CMORD = { 'רש"י': 5.45, 'רשב"ם': 5.5, 'אבן עזרא': 5.55, 'רד"ק': 5.95, 'רמב"ן': 6.1, 'דעת זקנים': 6.15, 'רלב"ג': 6.3, 'אברבנאל': 6.6, 'ספורנו': 6.7, 'גור אריה': 6.9, 'אור החיים': 7.9, 'מצודת דוד': 8.2, 'מלבי"ם': 8.7, 'העמק דבר': 8.8 };
+const ORD = b => /על התנ"ך$/.test(b.c) ? CMORD[b.n.split(' על ')[0]] : ORDER[b.c];
+check(G.E.every(e => MAIN(e).every((r, i, L) => i === 0 || ORD(DATA.books[r[0]]) >= ORD(DATA.books[L[i - 1][0]]))), 'המקורות ממוינים לפי סדר הספרים');
+check(DATA.books.every(b => ORD(b) != null), 'לכל ספר יש מקום בסדר הדורות');
 check(new Set(G.P.map(p => p.name)).size === G.P.length, 'אין שני צמתים באותו שם');
 function find(name) { return G.P.find(p => p.name === name); }
 function has(t, a, b) { const A = find(a), B = find(b); return !!(A && B && A.out.some(e => e.t === t && e.b === B.i)); }
@@ -99,6 +101,7 @@ function mockHost(window, opts) {
           if (args.query === 'משנה תורה, מסירת תורה שבעל פה') return ok([{ bookId: 'משנה תורה, מסירת תורה שבעל פה', title: 'משנה תורה, מסירת תורה שבעל פה' }]);
           if (args.query === 'רשי על קידושין') return ok([{ bookId: 'רשי על קידושין', title: 'רשי על קידושין' }]);
           if (args.query === 'ספר הזהר') return ok([{ bookId: 'זוהר חדש', title: 'זוהר חדש' }, { bookId: 'ספר הזהר', title: 'ספר הזהר' }]);
+          if (args.query === 'רדק על דברי הימים א׳') return ok([{ bookId: 'רדק על דברי הימים א׳', title: 'רדק על דברי הימים א׳' }]);
           if (args.query === 'משנה אבות') return ok([{ bookId: 'משנה אבות', title: 'משנה אבות' }, { bookId: 'ברטנורא על משנה אבות', title: 'ברטנורא על משנה אבות' }]);
           return ok([]);
         case 'library.getBookToc':
@@ -106,6 +109,7 @@ function mockHost(window, opts) {
           if (args.bookId === 'רשי על קידושין') return ok([{ text: 'דף לב.', index: 40 }, { text: 'דף לב:', index: 44 }, { text: 'דף לג.', index: 47 }]);
           if (args.bookId === 'בראשית רבה') return ok([{ text: 'פרשה ז', index: 70, children: [{ text: 'ב', index: 72 }] }, { text: 'פרשה ח', index: 80, children: [{ text: 'א', index: 81 }, { text: 'ב', index: 82 }] }]);
           if (args.bookId === 'שער הגלגולים') return ok([{ text: 'הקדמה', index: 1 }, { text: 'פרק לה', index: 350 }, { text: 'פרק לו', index: 360 }, { text: 'פרק לז', index: 370 }]);
+          if (args.bookId === 'רדק על דברי הימים א׳') return ok([{ text: 'הקדמה', index: 0 }, { text: '', index: 5, children: [{ text: 'פרק ה', index: 400, children: [{ text: 'פסוק ח', index: 409 }] }, { text: 'פרק ו', index: 500, children: [{ text: 'פסוק א', index: 501 }, { text: 'פסוק ז', index: 507 }] }] }]);
           if (args.bookId === 'משנה אבות') return ok([{ text: 'פרק א', index: 0, children: [{ text: 'משנה א', index: 1 }, { text: 'משנה ג', index: 3 }] }, { text: 'פרק ב', index: 20, children: [{ text: 'משנה ח', index: 28 }] }]);
           return ok([]);
         case 'feedback.report':
@@ -451,6 +455,35 @@ async function page(opts) {
   wo2.document.getElementById('fixReport').click();
   await new Promise(r => setTimeout(r, 30));
   check(/גרסת אוצריא/.test(wo2.document.getElementById('toast').textContent) && /ממתין/.test(wo2.document.getElementById('fixList').textContent), 'אוצריא ישנה: הדיווח נשאר שמור, ויש הסבר');
+  // ראשונים ואחרונים על התנ"ך
+  calls.length = 0;
+  const rdq = DATA.books.findIndex(b => b.c === 'ראשונים על התנ"ך' && b.q === 'רדק על דברי הימים א׳');
+  check(rdq >= 0 && DATA.books[rdq].n === 'רד"ק על דברי הימים א', 'רד"ק על דברי הימים א נמצא בין המקורות');
+  await w.__kd.openSource(DATA.books[rdq], 'ו, ז', 'ו:ז');
+  const oc = calls.find(c => c[0] === 'reader.openBook');
+  check(oc && oc[1].bookId === 'רדק על דברי הימים א׳' && oc[1].index === 507, 'רד"ק נפתח בפרק ו פסוק ז');
+  const KGw = w.KG || KG;
+  const yit = find('יצהר');
+  check(yit.aka.some(a => a.name === 'עמינדב' && a.refs.length >= 3 && a.refs.every(r => r[3])), 'עמינדב הוא יצהר, עם לשון רד"ק, רלב"ג ומלבי"ם');
+  check(KG.search(G, 'עכר', 5)[0] === find('עכן'), 'חיפוש "עכר" מוצא את עכן');
+  w.__kd.setFocus(yit.i, false);
+  check(!d.getElementById('focusAka').hidden && /נקרא גם\s*עמינדב/.test(d.getElementById('focusAka').textContent), 'בכרטיס: "נקרא גם עמינדב"');
+  const parentsOf = n => G.P.find(p => p.name === n).inn.filter(e => e.t === KG.TYPE.PARENT).map(e => G.P[e.a].name).sort();
+  check(JSON.stringify(parentsOf('אסיר')) === JSON.stringify(['קרח']) && parentsOf('אסיר בן אביאסף').indexOf('אביאסף') >= 0, 'אסיר בן קרח ואסיר בן אביאסף הם שני אנשים (מצודת דוד ומלבי"ם)');
+  check(parentsOf('שמוע').indexOf('זכור') < 0 && parentsOf('שמוע בן זכור').indexOf('זכור') >= 0, 'שמוע המרגל ושמוע בן דוד הם שני אנשים');
+  check(parentsOf('תלח').indexOf('רפח') >= 0 && parentsOf('תלח').indexOf('רשף') < 0, 'תלח בן רפח, ולא בן רשף (מצודת דוד ורלב"ג)');
+  check(parentsOf('אשריאל').indexOf('מנשה') < 0, 'אשריאל בן גלעד, ולא בן מנשה עצמו');
+  check(!G.P.some(p => p.name === 'זמרי בן זרח') && find('זבדי').aka.some(a => a.name === 'זמרי בן זרח'), 'זמרי בן זרח אוחד עם זבדי (רד"ק, מצודת דוד ומלבי"ם)');
+  // חותן עומד מעל אשתו, והקו יורד אליה
+  const mo = find('משה');
+  const Lm = KG.layout(G, mo.i, KG.neighborhood(G, mo.i, { depth: 1 }));
+  const yn = Lm.nodes.find(n => G.P[n.p].name === 'יתרו'), zn = Lm.nodes.find(n => G.P[n.p].name === 'צפורה');
+  check(yn && zn && yn.y < zn.y && Math.abs(yn.x - zn.x) < 2, 'יתרו בשורה שמעל צפורה, בדיוק מעליה');
+  check(Lm.links.some(l => (l.from === yn && l.to === zn)) && !Lm.links.some(l => l.from === yn && l.to.focus), 'הקו של יתרו יורד אל צפורה ולא אל משה');
+  w.__kd.state.depth = 2; w.__kd.setFocus(mo.i, false);
+  const pin = [...d.querySelectorAll('.node')].find(g => /פינחס/.test(g.textContent) && /תלמידו/.test(g.textContent));
+  check(pin && /בנו של אלעזר בן אהרן/.test(pin.textContent) && !/· בנו$/.test(pin.textContent.trim()), 'פינחס אצל משה: "תלמידו · בנו של אלעזר בן אהרן"');
+  w.__kd.state.depth = 1;
   // כל הדמויות נפרסות בלי שגיאה
   let bad = 0;
   for (const p of G.P) { try { w.__kd.setFocus(p.i, false); } catch (e) { bad++; if (bad < 3) console.log(p.name, e.message); } }

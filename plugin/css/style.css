@@ -107,6 +107,12 @@ button { font-family: var(--font-ui); }
   border-radius: var(--radius); background: var(--color-surface-container);
 }
 .focus-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
+.focus-aka { display: flex; flex-direction: column; gap: var(--space-2xs); }
+.aka summary { cursor: pointer; font-size: var(--text-body-sm); color: var(--color-on-surface-variant); padding: var(--space-2xs) 0; }
+.aka summary b { color: var(--color-on-surface); font-weight: 600; }
+.aka[open] summary { color: var(--color-primary); }
+.aka .srcs { padding-block: var(--space-2xs); }
+.aka-note { margin: var(--space-2xs) 0 0; font-size: var(--text-micro); color: var(--color-on-surface-variant); line-height: 1.5; }
 
 .icon-btn {
   flex: none; width: 36px; height: 36px;

@@ -20,7 +20,12 @@
   // ---------------------------------------------------------------- אינדקס
   function build(data) {
     var P = data.persons.map(function (p, i) {
-      return { i: i, name: p[0], era: p[1], fem: p[2] === 1, key: norm(p[0]), out: [], inn: [], deg: 0 };
+      return { i: i, name: p[0], era: p[1], fem: p[2] === 1, key: norm(p[0]), out: [], inn: [], deg: 0, aka: [] };
+    });
+    // שמות נוספים לאותו אדם, לפי הראשונים והאחרונים, עם המקורות
+    (data.aka || []).forEach(function (a) {
+      var p = P[a[0]]; if (!p) return;
+      p.aka.push({ name: a[1], key: norm(a[1]), refs: a[2] || [], note: a[3] || '' });
     });
     var E = data.edges.map(function (e, k) {
       var edge = { k: k, t: e[0], a: e[1], b: e[2], f: e[3], n: e[4], refs: e[5], note: e[6] || '' };
@@ -32,23 +37,31 @@
   }
 
   // ---------------------------------------------------------------- חיפוש
+  var lastHits = [];
+  function aliasHit(p) { for (var i = 0; i < lastHits.length; i++) if (lastHits[i].p === p) return lastHits[i].alias; return null; }
   function search(G, q, limit) {
     q = norm(q);
     if (!q) return [];
     var words = q.split(' ');
     var res = [];
+    function scoreOf(k) {
+      if (k === q) return 1000;
+      if (k.indexOf(q) === 0) return 600;
+      if ((' ' + k).indexOf(' ' + q) >= 0) return 400;
+      if (words.every(function (w) { return k.indexOf(w) >= 0; })) return 200;
+      return 0;
+    }
     G.P.forEach(function (p) {
-      var k = p.key, score = 0;
-      if (k === q) score = 1000;
-      else if (k.indexOf(q) === 0) score = 600;
-      else if ((' ' + k).indexOf(' ' + q) >= 0) score = 400;
-      else if (words.every(function (w) { return k.indexOf(w) >= 0; })) score = 200;
-      else return;
-      score += Math.min(p.deg, 150) - k.length * 0.5;
-      res.push({ p: p, s: score });
+      var k = p.key, score = scoreOf(k), alias = null;
+      // שם נוסף (למשל עמינדב שהוא יצהר) נמצא גם הוא, מעט אחרי השם עצמו
+      p.aka.forEach(function (a) { var s = scoreOf(a.key); if (s && s - 50 > score) { score = s - 50; alias = a.name; } });
+      if (!score) return;
+      score += Math.min(p.deg, 150) - (alias ? alias.length : k.length) * 0.5;
+      res.push({ p: p, s: score, alias: alias });
     });
     res.sort(function (a, b) { return b.s - a.s; });
-    return res.slice(0, limit || 12).map(function (r) { return r.p; });
+    lastHits = res.slice(0, limit || 12);
+    return lastHits.map(function (r) { return r.p; });
   }
 
   // ---------------------------------------------------------------- שכנים
@@ -63,10 +76,11 @@
     { key: 'soulFrom', row: -1, title: 'שורש נשמתו וגלגוליו הקודמים' },
     { key: 'uncles', row: -1, title: 'אחי אמו' },
     { key: 'quoted', row: -1, title: 'אומר בשמם' },
+    { key: 'inlawsUp', row: -1, title: 'חותנים' },
     { key: 'siblings', row: 0, side: 1, title: 'אחים' },
     { key: 'spouses', row: 0, side: -1, title: 'בני זוג' },
-    { key: 'inlaws', row: 0, side: -1, title: 'חותנים וחתנים' },
     { key: 'children', row: 1, title: 'בנים ובנות' },
+    { key: 'inlawsDown', row: 1, title: 'חתנים וכלות' },
     { key: 'students', row: 1, title: 'תלמידים' },
     { key: 'soulTo', row: 1, title: 'גלגוליו הבאים' },
     { key: 'nephews', row: 1, title: 'בני אחותו' },
@@ -85,7 +99,7 @@
     // עץ מלא: בלי שום חיתוך, כל מי שמגיעים אליו מוצג
     if (depth >= DEPTH_ALL) return Infinity;
     if (key === 'quoted' || key === 'quoters') return 6;
-    if (key === 'siblings' || key === 'spouses' || key === 'inlaws') return 4;
+    if (key === 'siblings' || key === 'spouses' || key === 'inlawsUp' || key === 'inlawsDown') return 4;
     if (/^(up|down)\d/.test(key)) return 13;
     if (key === 'children') return 13;
     return 8;
@@ -137,7 +151,7 @@
         else if (t === TYPE.TEACHER && show.tea) add('teachers', e.a, e, focus);
         else if (t === TYPE.QUOTE && show.quo) add('quoted', e.a, e, focus);
         else if (t === TYPE.SIBLING && show.fam) add('siblings', e.a, e, focus);
-        else if (t === TYPE.INLAW && show.fam) add('inlaws', e.a, e, focus);
+        else if (t === TYPE.INLAW && show.fam) add('inlawsUp', e.a, e, focus);
         else if (t === TYPE.UNCLE && show.fam) add('uncles', e.a, e, focus);
         else if (isSoul(t) && show.soul) add('soulFrom', e.a, e, focus);
       });
@@ -148,11 +162,27 @@
         else if (t === TYPE.TEACHER && show.tea) add('students', e.b, e, focus);
         else if (t === TYPE.QUOTE && show.quo) add('quoters', e.b, e, focus);
         else if (t === TYPE.SIBLING && show.fam) add('siblings', e.b, e, focus);
-        else if (t === TYPE.INLAW && show.fam) add('inlaws', e.b, e, focus);
+        else if (t === TYPE.INLAW && show.fam) add('inlawsDown', e.b, e, focus);
         else if (t === TYPE.UNCLE && show.fam) add('nephews', e.b, e, focus);
         else if (isSoul(t) && show.soul) add('soulTo', e.b, e, focus);
       });
     });
+    // חותן עומד מעל בן הזוג שהוא אביו, וחתן או כלה מתחת לילד שהם בני זוגו; הקו נמשך אליהם ולא אל המוקד
+    function hang(key, near, kind) {
+      g[key].forEach(function (it) {
+        var P = G.P[it.p], cand = kind === TYPE.PARENT ? P.out : P.out.concat(P.inn);
+        for (var i = 0; i < cand.length; i++) {
+          var e = cand[i]; if (e.t !== kind) continue;
+          var o = e.a === it.p ? e.b : e.a;
+          if (where[o] !== near) continue;
+          it.extra.push(e);
+          if (kind === TYPE.PARENT) { it.via = o; it.noLine = true; }
+          return;
+        }
+      });
+    }
+    hang('inlawsUp', 'spouses', TYPE.PARENT);
+    hang('inlawsDown', 'children', TYPE.SPOUSE);
     var out = NEAR.filter(function (d) { return g[d.key].length; }).map(function (d) {
       return { key: d.key, row: d.row, side: d.side || 0, title: d.title, items: g[d.key] };
     });
@@ -273,12 +303,39 @@
         if (b.extra) { more.push({ key: b.gr.key, n: b.gr.items.length - b.cap, x: x - 35, y: y }); x -= b.extra - NODE_GAP; }
         x -= GROUP_GAP - NODE_GAP;
       });
+      // חותנים (או חתנים) שהם הקבוצה האחרונה בשורה עוברים שמאלה עד מעל (או מתחת) לבן הזוג או לילד שלהם
+      var last = blocks[blocks.length - 1];
+      if (last && last.gr.key === 'inlawsUp') {
+        var vx = last.items.map(function (it) { return byP[it.via]; }).filter(function (v) { return v && v.p !== focus; }).map(function (v) { return v.x; });
+        if (vx.length) {
+          var mine = nodes.filter(function (n) { return n.group === last.gr.key; });
+          var cur = (mine[0].x + mine[mine.length - 1].x) / 2, want = vx.reduce(function (s, v) { return s + v; }, 0) / vx.length;
+          var d = want - cur;
+          var shift = function (keys, dd) {
+            nodes.forEach(function (n) { if (n.y === y && keys.indexOf(n.group) >= 0) n.x += dd; });
+            labels.forEach(function (l) { if (l.y === y - NODE_H / 2 - 10 && keys.indexOf(l.key) >= 0) l.x += dd; });
+            more.forEach(function (m) { if (m.y === y && keys.indexOf(m.key) >= 0) m.x += dd; });
+          };
+          shift([last.gr.key], d);
+          if (d > 0) {
+            // אם הם נכנסו לתוך הקבוצות שמימינם, הקבוצות האלה זזות ימינה
+            var others = blocks.slice(0, -1).map(function (b) { return b.gr.key; });
+            var right = Math.max.apply(null, mine.map(function (n) { return n.x + n.w / 2; }));
+            var on = nodes.filter(function (n) { return n.y === y && others.indexOf(n.group) >= 0; });
+            if (on.length) {
+              var left = Math.min.apply(null, on.map(function (n) { return n.x - n.w / 2; }));
+              var gap = left - right - GROUP_GAP;
+              if (gap < 0) shift(others, -gap);
+            }
+          }
+        }
+      }
     });
     var links = [], seenLink = {};
     nodes.forEach(function (n) {
       if (n.focus) return;
       var it = n.item;
-      [it.edge].concat(it.extra).forEach(function (e) {
+      (it.noLine ? it.extra : [it.edge].concat(it.extra)).forEach(function (e) {
         var other = e.a === n.p ? e.b : e.a;
         var o = byP[other];
         if (!o) return;
@@ -359,7 +416,7 @@
   }
   function isSolid(e) { return /[xh]/.test(e.f) && !/d/.test(e.f); }
 
-  var api = { TYPE: TYPE, NEAR: NEAR, DEPTH_ALL: DEPTH_ALL, isSoul: isSoul, isFam: isFam, kindOfType: kindOfType, norm: norm, build: build, search: search,
+  var api = { TYPE: TYPE, NEAR: NEAR, DEPTH_ALL: DEPTH_ALL, isSoul: isSoul, isFam: isFam, kindOfType: kindOfType, norm: norm, build: build, search: search, aliasHit: aliasHit,
     neighborhood: neighborhood, layout: layout, capOf: capOf, nodeWidth: nodeWidth, relationText: relationText, kinWord: kinWord, kinOf: kinOf,
     flagNotes: flagNotes, isSolid: isSolid };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KDGraph = api;

@@ -58,7 +58,7 @@
 
   // ---------------------------------------------------------------- התחלה
   function init() {
-    ['q', 'suggest', 'searchBox', 'side', 'sideBtn', 'focusCard', 'backBtn', 'focusName', 'focusEra', 'focusFacts', 'focusSrcBtn', 'libSearchBtn',
+    ['q', 'suggest', 'searchBox', 'side', 'sideBtn', 'focusCard', 'backBtn', 'focusName', 'focusEra', 'focusFacts', 'focusAka', 'focusSrcBtn', 'libSearchBtn',
      'canvas', 'svg', 'viewport', 'links', 'labels', 'nodes', 'zoomIn', 'zoomOut', 'zoomFit', 'empty', 'quick', 'stats', 'bubble',
      'bubbleTitle', 'bubbleBody', 'bubbleFocus', 'toast', 'fixPersonBtn', 'fixDlg', 'fixForm', 'fixAbout', 'fixText', 'fixSrc', 'fixCancel',
      'fixCount', 'fixEmpty', 'fixList', 'fixRepo', 'fixSend', 'fixReport', 'editPersonBtn', 'addPersonBtn', 'editDlg', 'editTitle', 'editName', 'editRename',
@@ -156,7 +156,8 @@
       li.setAttribute('aria-selected', String(i === sugg.active));
       var a = document.createElement('span'); a.className = 's-name'; a.textContent = p.name;
       var b = document.createElement('span'); b.className = 's-meta';
-      b.textContent = [G.eras[p.era], p.deg + ' קשרים'].filter(Boolean).join(' · ');
+      var ah = KG.aliasHit(p);
+      b.textContent = [ah ? 'נקרא גם ' + ah : '', G.eras[p.era], p.deg + ' קשרים'].filter(Boolean).join(' · ');
       li.appendChild(a); li.appendChild(b);
       li.addEventListener('pointerdown', function (e) { e.preventDefault(); pick(p.i); });
       el.suggest.appendChild(li);
@@ -219,6 +220,34 @@
     return out;
   }
 
+  // שמות נוספים: כל שם נפתח למקורות שלו אצל הראשונים והאחרונים
+  function renderAka(F) {
+    el.focusAka.innerHTML = '';
+    el.focusAka.hidden = !F.aka.length;
+    F.aka.forEach(function (a) {
+      var d = document.createElement('details'); d.className = 'aka';
+      var s = document.createElement('summary');
+      s.appendChild(document.createTextNode('נקרא גם '));
+      var b = document.createElement('b'); b.textContent = a.name; s.appendChild(b);
+      d.appendChild(s);
+      var box = document.createElement('div'); box.className = 'srcs';
+      a.refs.forEach(function (r) {
+        var bk = G.books[r[0]];
+        var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'src';
+        btn.textContent = bk.n + ' ' + r[1]; btn.title = 'פתיחה בספר';
+        btn.addEventListener('click', function () {
+          btn.disabled = true;
+          openSource(bk, r[1], r[2]).then(function (ok) { btn.disabled = false; if (!ok) toast('לא מצאתי את "' + bk.n + ' ' + r[1] + '" בספרייה שלך.'); });
+        });
+        box.appendChild(btn);
+        if (r[3]) { var q = document.createElement('span'); q.className = 'src-note'; q.textContent = r[3]; box.appendChild(q); }
+      });
+      d.appendChild(box);
+      if (a.note) { var n = document.createElement('p'); n.className = 'aka-note'; n.textContent = a.note; d.appendChild(n); }
+      el.focusAka.appendChild(d);
+    });
+  }
+
   // ---------------------------------------------------------------- ציור
   function render(refit) {
     el.bubble.hidden = true;
@@ -230,6 +259,7 @@
     el.focusEra.hidden = !G.eras[F.era];
     el.focusFacts.innerHTML = '';
     facts(state.focus).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; el.focusFacts.appendChild(li); });
+    renderAka(F);
     el.backBtn.disabled = !state.history.length;
 
     var groups = KG.neighborhood(G, state.focus, { fam: state.show.fam, tea: state.show.tea, quo: state.show.quo, soul: state.show.soul, depth: state.depth, caps: state.caps });
@@ -360,7 +390,12 @@
     if (n.group === 'quoters') lab = 'מביא בשמו ' + e.n + ' פעמים';
     if ((n.group === 'teachers' || n.group === 'students') && /s/.test(e.f) && !/x/.test(e.f)) lab = 'ישב לפניו';
     if (it.extra.length) {
-      var more = it.extra.map(function (x) { return x.t === T.QUOTE ? 'אמר בשם' : KG.kinWord(G, x, p); }).filter(Boolean);
+      // קשר נוסף שאינו אל המוקד (למשל פינחס, תלמידו של משה ובנו של אלעזר) נאמר עם שם האדם השני
+      var more = it.extra.map(function (x) {
+        if (x.t === T.QUOTE) return 'אמר בשם';
+        var o = x.a === p ? x.b : x.a, w = KG.kinWord(G, x, p);
+        return !w || o === state.focus ? w : w + ' של ' + G.P[o].name;
+      }).filter(Boolean);
       more = more.filter(function (m, i) { return more.indexOf(m) === i && lab.indexOf(m) < 0; });
       if (more.length) lab += ' · ' + more.join(' · ');
     }
@@ -544,7 +579,8 @@
   }
   var CORPUS_LABEL = { 'תנ"ך': 'תנ"ך', 'משנה': 'משנה', 'תוספתא': 'תוספתא', 'מדרש': 'מדרש', 'זוהר': 'זוהר', 'ירושלמי': 'תלמוד ירושלמי', 'בבלי': 'תלמוד בבלי', 'ראשונים': 'ראשונים',
     'רמב"ם': 'רמב"ם', 'שער הגלגולים': 'שער הגלגולים', 'סדר הדורות': 'סדר הדורות', 'אגרת רב שרירא': 'אגרת רב שרירא גאון',
-    'קורא הדורות': 'קורא הדורות', 'שבחי הבעש"ט': 'שבחי הבעש"ט', 'ילקוט יוסף': 'ילקוט יוסף', 'השינויים שלי': 'השינויים שלי' };
+    'קורא הדורות': 'קורא הדורות', 'שבחי הבעש"ט': 'שבחי הבעש"ט', 'ילקוט יוסף': 'ילקוט יוסף', 'השינויים שלי': 'השינויים שלי',
+    'ראשונים על התנ"ך': 'ראשונים על התנ"ך', 'אחרונים על התנ"ך': 'אחרונים על התנ"ך' };
   // ספרים שכל הקבוצה שלהם היא ספר אחד: על הכפתור מופיע רק המקום
   var ONE_BOOK = { 'סדר הדורות': 1, 'שער הגלגולים': 1, 'אגרת רב שרירא': 1, 'קורא הדורות': 1, 'שבחי הבעש"ט': 1, 'ילקוט יוסף': 1 };
   function relBlock(e) {
@@ -606,7 +642,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.3.1';
+  var VERSION = '1.3.2';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };
