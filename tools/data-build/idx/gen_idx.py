@@ -137,13 +137,32 @@ for k in keep:
             if len(core(nm).split()) < 2 and '"' not in nm: continue
             quote = (k['name'] + ' ' + d)[:0]
             rels.append({'kind': kind, 'me': k['disp'], 'tgt': tgt, 'tname': nm, 'line': k['line'], 'frag': d[max(0, m.start()):m.end() + len(nm) + 1].strip(' ,.:')})
-# בן של אדם ידוע, כשהשם אומר זאת ("רבי משה בן הרא"ש"): רק כשהאב מזוהה בלי ספק (ראשי תיבות, או שם של שתי מילים ומעלה)
+# האב, כשהשם אומר אותו ("רבי משה בן הרא"ש", "רבי יצחק בר' יעקב דלטיש"):
+# אב ידוע בראשי תיבות מתחבר אליו; אחרת נוסף "רבי יעקב (אביו של ...)", כמו אצל האמוראים, ומסומן "לפי צורת השם"
+STUBS = []
 for k in keep:
-    m = re.search(r"\s(?:בן|בר'|ברבי|בר)\s+((?:ה)?\S+\"\S+|ה\S+\"\S+)$", clean_name(k['name']))
-    if not m: continue
-    tgt, nm = resolve([m.group(1)])
-    if tgt and nm == m.group(1):
-        rels.append({'kind': 'par_in', 'me': k['disp'], 'tgt': tgt, 'tname': nm, 'line': k['line'], 'frag': clean_name(k['name'])})
+    n0 = clean_name(k['name'])
+    m = re.search(r"\s(?:בן|בר'|ברבי|בר|ב\"ר|בה\"ר|בהר\"ר|בן הר\"ר|בן ה\"ר)\s+(\S+)", n0)
+    if not m or re.search(r"\sבן\s+(?:בנו|בתו|אחיו|אחותו)", n0): continue
+    y = m.group(1).strip(',.:')
+    nxt = n0[m.end():].split()
+    if y in ('דון', 'השר'):
+        if not nxt or nxt[0] == 'דון': continue
+        y = 'דון ' + nxt[0].strip(',.:')
+    elif y == 'שם' and nxt and nxt[0] == 'טוב': y = 'שם טוב'
+    if len(y) < 2 or y in ('רבי', "ר'", 'רב', 'מר', 'הרב') or re.match(r'^(?:רבי|הרב) בן ', k['disp']) or (nxt and nxt[0] in ('ו',)): continue
+    if '"' in y:
+        ex = have.get(core(y), set()) | have.get(core(y.lstrip('ה')), set())
+        if len(ex) == 1:
+            i_ = next(iter(ex))
+            if D['eras'][D['persons'][i_][1]] in ('גאונים', 'ראשונים', 'אחרונים'):
+                rels.append({'kind': 'par_in', 'me': k['disp'], 'tgt': ('E', i_), 'tname': y, 'line': k['line'], 'frag': n0, 'flag': 'n'})
+        continue
+    if not re.match(r'^[א-ת]+(?: [א-ת]+)?$', y): continue
+    hon = 'רב' if k['disp'].startswith('רב ') or k['disp'].startswith('מר ') else 'רבי'
+    stub = (y if y.startswith('דון ') else hon + ' ' + y) + ' (אביו של ' + k['disp'] + ')'
+    STUBS.append({'disp': stub, 'era': k['era'], 'line': k['line'], 'year': k.get('year')})
+    rels.append({'kind': 'par_in', 'me': k['disp'], 'tgt': ('N', stub), 'tname': y, 'line': k['line'], 'frag': n0, 'flag': 'n'})
 print('relations:', len(rels), collections.Counter(r['kind'] for r in rels))
 json.dump(rels, open('work/tools/idx/rels.json', 'w'), ensure_ascii=False)
 
@@ -160,6 +179,10 @@ for k in keep:
     hits = AV.find('SH', q)
     if not hits or hits[0] != k['line'] - 1: continue
     members.append((k['disp'], k['era'], q, k.get('year')))
+for st in STUBS:
+    q = nrm(AV.lines('SH')[st['line'] - 1])[:110]
+    q = q if len(q) < 110 else q[:q.rfind(' ')]
+    members.append((st['disp'], st['era'], q, st.get('year')))
 disp_era = {k['disp']: k['era'] for k in keep}
 R = []
 T = {'tea_in': (1, 'T', 'M'), 'tea_out': (1, 'M', 'T'), 'sib': (3, 'M', 'T'), 'par_in': (0, 'T', 'M'), 'par_out': (0, 'M', 'T'), 'inlaw_in': (4, 'T', 'M'), 'inlaw_out': (4, 'M', 'T')}
@@ -176,7 +199,7 @@ for r in rels:
     h = AV.find('SH', q)
     if not h or h[0] != r['line'] - 1: continue
     a, b = (tn if A == 'T' else me), (tn if B == 'T' else me)
-    R.append((t, a, b, q))
+    R.append((t, a, b, q, r.get('flag', 'h')))
 with open('work/tools/idx_curated.py', 'w', encoding='utf-8') as f:
     f.write('# -*- coding: utf-8 -*-\n"""נוצר אוטומטית מ"מפתח לסדר הדורות" (idx/gen_idx.py). כל דמות עם השורה שלה בספר, וכל קשר עם לשון הספר."""\n')
     f.write('MEMBERS = ' + repr(members) + '\n')

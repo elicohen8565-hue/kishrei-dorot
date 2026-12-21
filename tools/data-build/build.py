@@ -275,9 +275,9 @@ def idx_pid(n):
         assert len(c) == 1, ('idx existing', n, c)
         return c[0]
     return person('L', n)
-for t, a, b, quote in IDX.REL:
+for t, a, b, quote, fl in IDX.REL:
     hits = AV.find('SH', quote); assert hits, ('idx rel not found', quote)
-    edge(TYPES_[t], idx_pid(a), idx_pid(b), 'h', [((ACH_ORDER['SH'], 0, hits[0], 0), SHB, AV.place('SH', hits[0]), '#' + str(hits[0]), None)])
+    edge(TYPES_[t], idx_pid(a), idx_pid(b), fl, [((ACH_ORDER['SH'], 0, hits[0], 0), SHB, AV.place('SH', hits[0]), '#' + str(hits[0]), None)])
 print('seder hadorot index:', len(IDX.MEMBERS), 'figures,', len(IDX.REL), 'relations')
 # 9. התנ"ך, פסוק אחר פסוק (tan_full): כל קשר נבדק מול לשון הפסוק
 from tan_full import R as TFULL, FEM as TFEM
