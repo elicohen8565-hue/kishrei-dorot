@@ -518,3 +518,5 @@ body.mode-eras .person-only { display: none !important; }
 .era-toggle:focus { outline: none; }
 .era-toggle:focus-visible .era-toggle-box { stroke: var(--color-on-surface); stroke-width: 2.5; }
 .seg-branches { margin-bottom: var(--space-sm); }
+.src-link { border: none; background: none; padding: 0; color: var(--color-primary); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.src-link:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: calc(var(--radius) / 2); }

@@ -616,6 +616,14 @@
     el.focusEra.disabled = !ER || bandOf(state.focus) < 0;
     el.focusFacts.innerHTML = '';
     facts(state.focus).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; el.focusFacts.appendChild(li); });
+    // מי שנכנס לפי ספר אחד (למשל המפתח של סדר הדורות): כפתור שפותח את המקום בספר
+    var solo = (G.data.solo || []).filter(function (x) { return x[0] === state.focus; })[0];
+    if (solo && G.books[solo[1]]) {
+      var li2 = document.createElement('li'), sbtn = document.createElement('button');
+      sbtn.type = 'button'; sbtn.className = 'src-link'; sbtn.textContent = 'פתיחה ב' + G.books[solo[1]].n + ', ' + solo[2];
+      sbtn.addEventListener('click', function () { openSource(G.books[solo[1]], solo[2], solo[3]).then(function (ok) { if (!ok) toast('לא מצאתי את "' + G.books[solo[1]].n + '" בספרייה שלך.'); }); });
+      li2.appendChild(sbtn); el.focusFacts.appendChild(li2);
+    }
     renderAka(F);
     el.backBtn.disabled = !state.history.length;
 

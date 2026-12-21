@@ -566,6 +566,11 @@ async function page(opts) {
   check(d.body.classList.contains('mode-eras'), 'חיפוש בתוך "כל הדורות" נשאר שם ומראה את מקומו');
   d.querySelector('[data-mode=person]').click();
   check(!d.body.classList.contains('mode-eras') && d.querySelectorAll('#nodes .node').length > 0, 'חזרה לאילן של דמות');
+  // 1.4.3: דמויות מהמפתח של סדר הדורות
+  check(G.P.length > 4000 && G.P.some(p => p.name === 'רבי יעקב מקורסין'), 'דמויות חדשות מהמפתח של סדר הדורות');
+  w.__kd.setFocus(find('רבי יעקב מקורסין').i, true);
+  check(!!d.querySelector('#focusFacts .src-link') && /סדר הדורות/.test(d.querySelector('#focusFacts .src-link').textContent), 'כפתור למקור בסדר הדורות');
+  check(!G.P.some(p => /אלפסי/.test(p.name) && p.name !== 'הרי"ף'), 'הרי"ף לא נוסף שוב');
   console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
