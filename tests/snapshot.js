@@ -9,7 +9,7 @@ const names = process.argv.slice(2);
   const dom = new JSDOM(html, { runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   w.Element.prototype.getBoundingClientRect = function () { return { left: 0, top: 0, width: 1100, height: 720, right: 1100, bottom: 720 }; };
-  for (const f of ['js/theme.js', 'js/data.js', 'js/graph.js', 'js/app.js']) w.eval(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/if \(typeof module !== 'undefined' && module.exports\) module\.exports = api; else /, ''));
+  for (const f of ['js/theme.js', 'js/data.js', 'js/graph.js', 'js/eras.js', 'js/app.js']) w.eval(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/if \(typeof module !== 'undefined' && module.exports\) module\.exports = api; else /, ''));
   await new Promise(r => setTimeout(r, 10));
   const C = { secondary: '#8a4f7d', primary: '#7c5635', onPrimary: '#ffffff', tertiary: '#5f6135', outline: '#85746a', outlineVar: '#d7c3b8', card: '#ffffff', panel: '#fff1ea', on: '#221a15', onVar: '#52443c', sec: '#ffdcc7', onSec: '#2a170a' };
   const css = `

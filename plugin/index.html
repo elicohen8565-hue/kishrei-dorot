@@ -15,7 +15,17 @@
       </span>
       <div class="topbar-text">
         <h1 class="topbar-title">קשרי דורות</h1>
-        <span class="topbar-sub">משפחה, רבותיו ותלמידיו, שמועות וגלגולי נשמות. כל קשר עם מקור</span>
+        <span class="topbar-sub">משפחה, רבותיו ותלמידיו, שמועות וגלגולי נשמות, וכל הדורות מאדם הראשון. כל קשר עם מקור</span>
+      </div>
+      <div class="modes" role="tablist" aria-label="תצוגה">
+        <button type="button" role="tab" class="mode" data-mode="person" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="6" r="2.6"/><circle cx="6" cy="17.5" r="2.6"/><circle cx="18" cy="17.5" r="2.6"/><path d="M12 8.6v3.4M12 12H6v3M12 12h6v3"/></svg>
+          <span>אילן של דמות</span>
+        </button>
+        <button type="button" role="tab" class="mode" data-mode="eras" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/></svg>
+          <span>כל הדורות</span>
+        </button>
       </div>
       <button type="button" class="topbar-btn" id="sideBtn" aria-controls="side" aria-expanded="true" title="הצגת הלוח והסתרתו">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg>
@@ -27,18 +37,29 @@
       <aside class="side" id="side" aria-label="חיפוש, הגדרות ומקרא">
         <div class="search" role="combobox" aria-expanded="false" aria-owns="suggest" aria-haspopup="listbox" id="searchBox">
           <svg class="search-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/></svg>
-          <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="חיפוש שם: רבי עקיבא, רבקה, אביי…" aria-label="חיפוש חכם או דמות" aria-autocomplete="list" aria-controls="suggest">
+          <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="חיפוש שם: רבי עקיבא, רבקה, אביי… ( / )" aria-label="חיפוש חכם או דמות" aria-autocomplete="list" aria-controls="suggest">
           <ul class="suggest" id="suggest" role="listbox" hidden></ul>
         </div>
 
-        <section class="focus-card" id="focusCard" hidden aria-live="polite">
+        <section class="side-sec eras-only" aria-labelledby="erasTitle">
+          <h2 class="sec-title" id="erasTitle">התקופות, מאדם הראשון ואילך</h2>
+          <ol class="toc" id="erasToc"></ol>
+          <div class="eras-legend">
+            <p><span class="lg-spine" aria-hidden="true"></span>באמצע: שלשלת הקבלה. עשרה דורות מאדם ועד נח ועשרה מנח ועד אברהם (אבות ה, ב), משם עד משה, וממשה עד רב אשי לפי ארבעים הדורות שמונה הרמב"ם.</p>
+            <p><span class="lg-chip" aria-hidden="true"></span>דמות מהתנ"ך שייכת לתקופה שבה הקשר שלה כתוב לראשונה בסדר הסיפור. מי שנזכר רק ביוחסין שבדברי הימים מסודר לפי השבט.</p>
+            <p><span class="lg-chip lg-guess" aria-hidden="true"></span>מסגרת מקווקוות: התקופה לא כתובה, ונקבעה לפי אחיו, בן זוגו, אביו או רבו.</p>
+            <p>לחיצה על שם פותחת את האילן שלו.</p>
+          </div>
+        </section>
+
+        <section class="focus-card person-only" id="focusCard" hidden aria-live="polite">
           <div class="focus-head">
             <button type="button" class="icon-btn" id="backBtn" title="חזרה" aria-label="חזרה לדמות הקודמת" disabled>
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
             </button>
             <div class="focus-text">
               <h2 class="focus-name" id="focusName"></h2>
-              <span class="focus-era" id="focusEra"></span>
+              <button type="button" class="focus-era" id="focusEra" title="הצגת מקומו בכל הדורות"></button>
             </div>
           </div>
           <ul class="focus-facts" id="focusFacts"></ul>
@@ -63,7 +84,7 @@
           </div>
         </section>
 
-        <section class="side-sec" aria-labelledby="showTitle">
+        <section class="side-sec person-only" aria-labelledby="showTitle">
           <h2 class="sec-title" id="showTitle">מה להציג</h2>
           <div class="toggles">
             <button type="button" class="toggle" data-filter="fam" aria-pressed="true"><span class="sw sw-fam" aria-hidden="true"></span><span class="toggle-text">משפחה</span><span class="tick" aria-hidden="true"></span></button>
@@ -73,7 +94,7 @@
           </div>
         </section>
 
-        <section class="side-sec" aria-labelledby="depthTitle">
+        <section class="side-sec person-only" aria-labelledby="depthTitle">
           <h2 class="sec-title" id="depthTitle">כמה דורות</h2>
           <div class="seg" role="radiogroup" aria-labelledby="depthTitle">
             <button type="button" role="radio" data-depth="1" aria-checked="false">דור אחד</button>
@@ -82,7 +103,7 @@
           </div>
         </section>
 
-        <section class="side-sec legend" aria-labelledby="legendTitle">
+        <section class="side-sec legend person-only" aria-labelledby="legendTitle">
           <h2 class="sec-title" id="legendTitle">איך לקרוא את האילן</h2>
           <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-neutral"/></svg><span><b>קו רציף</b> הקשר כתוב במפורש במקור</span></div>
           <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-neutral ln-soft"/></svg><span><b>קו מקווקו</b> הקשר מובן מצורת השם ("רבה בר רב הונא"), או שיש בו ספק</span></div>
@@ -118,6 +139,7 @@
           <svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="focusName">
             <g id="viewport"><g id="links"></g><g id="labels"></g><g id="nodes"></g></g>
           </svg>
+          <div class="era-now" id="eraNow" aria-hidden="true" hidden></div>
           <div class="zoom" role="group" aria-label="הגדלה">
             <button type="button" class="icon-btn" id="zoomIn" title="הגדלה" aria-label="הגדלה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
             <button type="button" class="icon-btn" id="zoomOut" title="הקטנה" aria-label="הקטנה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
@@ -188,6 +210,7 @@
   <script src="js/theme.js"></script>
   <script src="js/data.js"></script>
   <script src="js/graph.js"></script>
+  <script src="js/eras.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

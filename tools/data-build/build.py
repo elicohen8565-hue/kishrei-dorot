@@ -232,8 +232,11 @@ for sub, a, b, h, p, words, dbt, note in SOUL:
     edge(sub, pa, pb, 'd' if dbt else 'x', [ref])
 # 8. גאונים, ראשונים, אחרונים ומחברי זמננו (ach_curated): כל ציטוט נבדק מול לשון הספר
 from ach_curated import REL as ACH, PER as ACH_PER, EXISTING as ACH_EXIST
+import ach2_curated as ACH2
+ACH = ACH + ACH2.REL
+for _n, _e in ACH2.PER.items(): ACH_PER.setdefault(_n, _e)
 import ach_verify as AV
-ACH_ORDER = {'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SB': 9, 'YY': 9.5}
+ACH_ORDER = {'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'SB': 9, 'YY': 9.5}
 def ach_pid(n):
     if n in ACH_EXIST:
         pid = ACH_EXIST[n]
@@ -250,6 +253,12 @@ for t, a, b, src, quote, flag, note in ACH:
     ref = ((ACH_ORDER[src], 0, i, 0), bid, AV.place(src, i), '#' + str(i), note or None)
     edge(t, ach_pid(a), ach_pid(b), flag, [ref]); ach_n += 1
 print('later generations:', ach_n, 'relations')
+# חברי תקופה בלי קשר (למשל סבוראים שהאגרת מונה בשמם): נכנסים לאילן עם המקור
+SOLO = {}
+for n, src, quote in ACH2.MEMBERS:
+    hits = AV.find(src, quote); assert hits, ('member quote not found', n, quote)
+    co, name, q, _ = AV.SRC[src]
+    SOLO[ach_pid(n)] = [book_id(co, name, q), AV.place(src, hits[0]), '#' + str(hits[0]), quote]
 # 9. התנ"ך, פסוק אחר פסוק (tan_full): כל קשר נבדק מול לשון הפסוק
 from tan_full import R as TFULL, FEM as TFEM
 from tv import verse as tverse
@@ -268,6 +277,7 @@ print('tanach verse by verse:', tn, 'relations')
 # 10. ראשונים ואחרונים על התנ"ך (com_curated): כל ציטוט נבדק מול לשון המפרש בספרייה, וכל פסוק מול לשון הפסוק
 import com_curated as CC, com_lib as CL
 WOMEN |= CC.FEM
+WOMEN |= ACH2.FEM
 INV2 = {'זבולון': 'זבלון', 'עובד': 'עבד'}
 def must(name):
     pid = 'T:' + INV2.get(name, name); assert pid in P and any(pid in (e['a'], e['b']) for e in E.values()), ('com: no person', name); return pid
@@ -358,7 +368,7 @@ for nm in ['רב','שמואל','רבי יוחנן','ריש לקיש','רבי ח�
     pid = 'C:' + canon(nm)
     if pid in P: P[pid]['era'] = 'דור המעבר' if nm in ('רבי חייא','רבי אפס','בר קפרא','רבן גמליאל ברבי','רבי שמעון ברבי','רבי חנינא בר חמא','רבי ינאי','רבי הושעיה') else 'אמוראים'
 # ---------- fixes after the deep check ----------
-ERANK = {'תנ"ך':0,'אנשי כנסת הגדולה והזוגות':1,'תנאים':2,'דור המעבר':3,'אמוראים':4,'גאונים':5,'ראשונים':6,'אחרונים':7,'מחברי זמננו':8}
+ERANK = {'תנ"ך':0,'אנשי כנסת הגדולה והזוגות':1,'תנאים':2,'דור המעבר':3,'אמוראים':4,'סבוראים':4.5,'גאונים':5,'ראשונים':6,'אחרונים':7,'מחברי זמננו':8}
 def er(pid): return ERANK.get(P[pid]['era'] or '')
 # 1. מי שאומר בשם חכם מאוחר ממנו הוא אמורא בשם זה ולא התנא (למשל "רבי חייא בשם רבי יוחנן" בירושלמי)
 for k in list(E):
@@ -408,11 +418,11 @@ for t, a, b, act, expl, srcs in RES:
 left = [k for k, e in E.items() if 'd' in e['f']]
 print('doubts resolved', resolved, 'kept with explanation', kept, 'doubtful left', len(left))
 # ---------- output ----------
-used = set()
+used = set(SOLO)
 for e in E.values(): used.add(e['a']); used.add(e['b'])
 ids = sorted(used, key=lambda x: ({'T': 0, 'C': 1, 'L': 2}.get(x[0], 3), P[x]['n']))
 IX = {pid: i for i, pid in enumerate(ids)}
-ERAS = ['תנ"ך','אנשי כנסת הגדולה והזוגות','תנאים','דור המעבר','אמוראים','גאונים','ראשונים','אחרונים','מחברי זמננו','']
+ERAS = ['תנ"ך','אנשי כנסת הגדולה והזוגות','תנאים','דור המעבר','אמוראים','סבוראים','גאונים','ראשונים','אחרונים','מחברי זמננו','']
 persons = [[P[pid]['n'], ERAS.index(P[pid]['era'] or '') if (P[pid]['era'] or '') in ERAS else len(ERAS) - 1] + ([1] if pid[2:] in WOMEN else []) for pid in ids]
 TYPES = ['parent','teacher','quote','sibling','inlaw','uncle','spouse','gilgul','ibbur','nitzotz','shoresh']
 edges = []
@@ -428,7 +438,9 @@ for pid, alias, rs, note in AKA:
     if pid not in IX: continue
     rs = sorted(rs, key=lambda r: r[0])
     aka.append([IX[pid], alias, [[r[1], r[2], r[3]] + ([r[4]] if len(r) > 4 and r[4] else []) for r in rs]] + ([note] if note else []))
-data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL, 'edges': edges, 'aka': aka}
+data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL, 'edges': edges, 'aka': aka,
+        'solo': [[IX[pid]] + r for pid, r in SOLO.items()]}
+import bands; bands.add_bands(data)
 json.dump(data, open('work/data.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 st = collections.Counter((TYPES[e[0]], e[3]) for e in edges)
 print('persons', len(persons), 'edges', len(edges)); print(st)
