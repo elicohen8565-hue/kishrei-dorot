@@ -149,7 +149,7 @@
         // ליד כל דור בשלשלת: בני משפחתו ותלמידיו. את מי שאין לו קשר לשלשלת, אחרי הדור האחרון
         var yy = y0, per = 2 * SIDE_COLS;
         var blocks = (B.rows || []).map(function (list, r) { return { list: list, spine: B.spine[r] }; });
-        if (!B.spine.length) blocks = [{ list: B.members, spine: null }];
+        if (!B.spine.length) blocks = B.clusters && B.clusters.length ? [] : [{ list: B.members, spine: null }];
         blocks.forEach(function (bk, bi) {
           var rows = Math.ceil(bk.list.length / per);
           bk.list.forEach(function (p, k) {
