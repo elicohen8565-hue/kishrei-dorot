@@ -70,6 +70,7 @@
       });
       B.clusters = clusters(G, B.rest);
     });
+    bands.forEach(function (B) { if (!B.spine.length && !B.groups && B.members.length > 12) B.clusters = clusters(G, B.members); });
     var firstSp = -1, lastSp = -1;
     bands.forEach(function (B, i) { if (B.spine.length) { if (firstSp < 0) firstSp = i; lastSp = i; } });
     bands.forEach(function (B, i) { B.chain = i >= firstSp && i <= lastSp; });
@@ -95,14 +96,40 @@
     Object.keys(by).forEach(function (r) { var c = by[r]; (c.length >= 3 ? big : small).push(c); });
     big = big.map(function (c) {
       var set = {}; c.forEach(function (p) { set[p] = true; });
-      // ראש המשפחה: מי שאין לו אב או רב בתוך הקבוצה, ויש לו הכי הרבה צאצאים בה
+      // ראש: מי שאין לו אב או רב בקבוצה ויש לו הכי הרבה צאצאים בה. אם לא כולם יוצאים ממנו, הכותרת היא "הקשורים ל..." סביב המרכזי שבהם
       var heads = c.filter(function (p) { return !G.P[p].inn.some(function (e) { return (e.t === 0 || e.t === 1) && set[e.a]; }); });
-      var score = function (p) { return G.P[p].out.filter(function (e) { return (e.t === 0 || e.t === 1) && set[e.b]; }).length * 100 + G.P[p].deg; };
-      var head = (heads.length ? heads : c).slice().sort(function (a, b) { return (G.P[a].fem - G.P[b].fem) || (score(b) - score(a)); })[0];
+      var reach = function (h) {
+        var seen = {}, q = [h]; seen[h] = 0;
+        for (var k = 0; k < q.length; k++) {
+          var x = q[k];
+          G.P[x].out.forEach(function (e) { if (set[e.b] && !(e.b in seen) && e.t !== 2 && e.t < 7) { seen[e.b] = seen[x] + 1; q.push(e.b); } });
+          G.P[x].inn.forEach(function (e) { if (set[e.a] && !(e.a in seen) && (e.t === 3 || e.t === 6)) { seen[e.a] = seen[x]; q.push(e.a); } });
+        }
+        return seen;
+      };
+      var best = null, bestN = -1, bestSeen = null;
+      (heads.length ? heads : c).forEach(function (h) {
+        var sn = reach(h), n = Object.keys(sn).length;
+        if (n > bestN || (n === bestN && (G.P[h].fem - G.P[best].fem || G.P[best].deg - G.P[h].deg) > 0)) { best = h; bestN = n; bestSeen = sn; }
+      });
+      var all = bestN === c.length;
+      var head = best;
+      if (!all) {
+        // הקבוצה מחוברת אבל לא יוצאת מאדם אחד: הכותרת סביב המרכזי, והסדר לפי המרחק ממנו בקשרים
+        head = c.slice().sort(function (a, b) { return G.P[b].deg - G.P[a].deg; })[0];
+        var dist = {}, q = [head]; dist[head] = 0;
+        for (var k = 0; k < q.length; k++) {
+          var x = q[k];
+          G.P[x].out.concat(G.P[x].inn).forEach(function (e) { var o = e.a === x ? e.b : e.a; if (set[o] && !(o in dist) && e.t !== 2 && e.t < 7) { dist[o] = dist[x] + 1; q.push(o); } });
+        }
+        bestSeen = dist;
+      }
       var fam = false, tea = false;
       c.forEach(function (p) { G.P[p].out.forEach(function (e) { if (!set[e.b]) return; if (e.t === 1) tea = true; else if (e.t !== 2 && e.t < 7) fam = true; }); });
-      var rest = c.filter(function (p) { return p !== head; }).sort(function (a, b) { return G.P[b].deg - G.P[a].deg; });
-      return { head: head, members: [head].concat(rest), kind: tea && fam ? 'both' : tea ? 'tea' : 'fam' };
+      var rest = c.filter(function (p) { return p !== head; }).sort(function (a, b) {
+        return ((bestSeen[a] != null ? bestSeen[a] : 99) - (bestSeen[b] != null ? bestSeen[b] : 99)) || (G.P[b].deg - G.P[a].deg);
+      });
+      return { head: head, members: [head].concat(rest), kind: !all ? 'rel' : tea && fam ? 'both' : tea ? 'tea' : 'fam' };
     }).sort(function (a, b) { return b.members.length - a.members.length; });
     var singles = [].concat.apply([], small).sort(function (a, b) { return G.P[b].deg - G.P[a].deg; });
     if (singles.length) big.push({ head: null, members: singles, kind: 'rest' });
@@ -183,6 +210,30 @@
           yy = fullGrid(gp.members, yy, B.i) + 22;
         });
         h = yy - y0 - 22;
+      } else if (B.clusters) {
+        // תקופה בלי שלשלת: כל בית מדרש או משפחה בגוש אחד, בשלושה טורים; הבודדים בסוף לרוחב כל העמוד
+        var LANES = 3, laneW = SIDE_COLS * CH_W + (SIDE_COLS - 1) * GX, laneGap = (2 * HALF - 72 - LANES * laneW) / (LANES - 1);
+        var laneY = []; for (var ln = 0; ln < LANES; ln++) laneY.push(y0);
+        var single = null;
+        B.clusters.forEach(function (cl) {
+          if (cl.kind === 'rest') { single = cl; return; }
+          var li = laneY.indexOf(Math.min.apply(null, laneY)), yc = laneY[li];
+          var xr = HALF - 36 - li * (laneW + laneGap);
+          subs.push({ cluster: cl, n: cl.members.length, x: xr, x0: xr - laneW, y: yc + 14, band: B.i });
+          yc += SUB_H;
+          cl.members.forEach(function (p, k) {
+            var row = Math.floor(k / SIDE_COLS), col = k % SIDE_COLS;
+            chips.push({ p: p, x: xr - CH_W / 2 - col * (CH_W + GX), y: yc + row * (CH_H + GY) + CH_H / 2, w: CH_W, band: B.i, head: k === 0 });
+          });
+          laneY[li] = yc + Math.ceil(cl.members.length / SIDE_COLS) * (CH_H + GY) - GY + 30;
+        });
+        var yb = Math.max.apply(null, laneY);
+        if (single) {
+          if (yb > y0) yb += 0;
+          subs.push({ cluster: single, n: single.members.length, x: HALF - 36, y: yb + 14, band: B.i });
+          yb = fullGrid(single.members, yb + SUB_H, B.i);
+        } else yb -= 30;
+        h = yb - y0;
       } else {
         h = fullGrid(B.members, y0, B.i) - y0;
       }

@@ -396,7 +396,7 @@
       var txt;
       if (sb.cluster) {
         var c = sb.cluster;
-        txt = c.kind === 'rest' ? 'ועוד בתקופה הזאת' : G.P[c.head].name + (c.kind === 'tea' ? ' ותלמידיו' : c.kind === 'both' ? ', משפחתו ותלמידיו' : ' ומשפחתו');
+        txt = c.kind === 'rest' ? 'ועוד בתקופה הזאת' : c.kind === 'rel' ? 'הקשורים ל' + G.P[c.head].name.replace(/^ה(?=[א-ת]+["״]|בעל )/, '') : G.P[c.head].name + (c.kind === 'tea' ? ' ותלמידיו' : c.kind === 'both' ? ', משפחתו ותלמידיו' : ' ומשפחתו');
       } else txt = /^(מאדם|יושבי|בספרי|שאר|חצי)/.test(sb.text) ? sb.text : 'שבט ' + sb.text;
       t.textContent = txt + '  ·  ' + fmt(sb.n);
       hf.appendChild(t);
