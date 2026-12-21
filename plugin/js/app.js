@@ -284,15 +284,26 @@
     });
     if (!ER) return;
     buildToc();
+    Array.prototype.forEach.call(document.querySelectorAll('[data-branches]'), function (b) {
+      b.addEventListener('click', function () {
+        state.eraAll = b.getAttribute('data-branches') === 'all'; state.eraOpen = {}; state.eraMore = {};
+        Array.prototype.forEach.call(document.querySelectorAll('[data-branches]'), function (x) { x.setAttribute('aria-checked', String(x === b)); });
+        ERL = null; if (state.mode === 'eras') renderEras(true);
+      });
+    });
     // לחיצה על דמות בעץ התקופות פותחת את האילן שלה (מאזין אחד לכולן)
     el.nodes.addEventListener('click', function (e) {
       if (state.mode !== 'eras' || moved) return;
+      var tgl = e.target.closest && e.target.closest('[data-toggle], [data-more]');
+      if (tgl) { e.stopPropagation(); if (tgl.hasAttribute('data-more')) eraToggle(+tgl.getAttribute('data-more'), 'more'); else eraToggle(+tgl.getAttribute('data-toggle')); return; }
       if (e.target.closest && e.target.closest('.dots, .badge')) return;
       var g = e.target.closest && e.target.closest('.era-card'); if (!g) return;
       setFocus(+g.getAttribute('data-p'), true);
     });
     el.nodes.addEventListener('keydown', function (e) {
       if (state.mode !== 'eras' || (e.key !== 'Enter' && e.key !== ' ')) return;
+      var tgl = e.target.closest && e.target.closest('[data-toggle], [data-more]');
+      if (tgl) { e.preventDefault(); e.stopPropagation(); if (tgl.hasAttribute('data-more')) eraToggle(+tgl.getAttribute('data-more'), 'more'); else eraToggle(+tgl.getAttribute('data-toggle')); return; }
       if (e.target.closest && e.target.closest('.dots, .badge')) return;
       var g = e.target.closest && e.target.closest('.era-card'); if (!g) return;
       e.preventDefault(); setFocus(+g.getAttribute('data-p'), true);
@@ -304,9 +315,11 @@
   function showInEras(p) {
     if (!ER) return;
     setMode('eras'); save();
-    var n = erasLayout().at[p]; if (!n) return;
+    var n = erasLayout(p).at[p]; renderEras(true); if (!n) return;
     var r = el.canvas.getBoundingClientRect(), v = state.view;
-    v.y = (r.height || 600) * 0.42 - n.y * v.k; applyView();
+    v.y = (r.height || 600) * 0.42 - n.y * v.k;
+    if (Math.abs(n.x) * v.k > (r.width || 900) / 2 - 140) v.x = (r.width || 900) / 2 - n.x * v.k;
+    applyView();
     var g = el.nodes.querySelector('[data-p="' + p + '"]');
     if (g) { g.classList.add('is-flash'); setTimeout(function () { g.classList.remove('is-flash'); }, 2400); }
   }
@@ -365,7 +378,12 @@
     if (ER && ER.inSpine[p] != null) { var lb = KDEras.genLabel(ER, ER.spineNo[p]); if (lb && !best) r.text = lb.tip; }
     ROLE[p] = r; return r;
   }
-  function erasLayout() { if (!ERL) ERL = KDEras.layout(ER, G, eraRole); return ERL; }
+  // אילו ענפים פתוחים בכל הדורות (מה שהמשתמש פתח או סגר)
+  state.eraOpen = {}; state.eraMore = {}; state.eraAll = false;
+  function erasLayout(reveal) {
+    if (!ERL || reveal != null) ERL = KDEras.layout(ER, G, eraRole, { open: state.eraOpen, more: state.eraMore, all: state.eraAll, reveal: reveal });
+    return ERL;
+  }
   function linkPath(a, b, H) {
     if (Math.abs(a.y - b.y) < 1) {
       var sx = a.x < b.x ? a.x + a.w / 2 : a.x - a.w / 2, ex = a.x < b.x ? b.x - b.w / 2 : b.x + b.w / 2;
@@ -399,14 +417,30 @@
         });
       });
     });
-    // הקשרים בתוך כל תקופה, באותם צבעים כמו באילן
+    // קווי העץ: מהאב לבניו (קו ישר עם פינה, כמו אילן יוחסין), ומהבעל לאשתו
+    var drawn = {};
+    L.treeLinks.forEach(function (lk) {
+      var A = lk.a, B = lk.b, e = lk.e;
+      var y1 = A.y + H / 2, y2 = B.y - H / 2, mid = y2 - Math.min(30, (y2 - y1) / 2) + (lk.lane || 0) * 9;
+      var d = Math.abs(A.x - B.x) < 1 ? 'M' + A.x + ' ' + y1 + ' V' + y2 : 'M' + A.x + ' ' + y1 + ' V' + mid + ' H' + B.x + ' V' + y2;
+      var g = svg('g', { 'class': 'link tree-link', 'data-a': A.p != null ? A.p : '', 'data-b': B.p != null ? B.p : '' });
+      g.appendChild(svg('path', { d: d, 'class': e ? lineClass(e) : 'ln ln-neutral ln-soft' }));
+      frag.appendChild(g);
+      if (e) drawn[e.k] = 1;
+    });
+    L.spouseLinks.forEach(function (lk) {
+      var g = svg('g', { 'class': 'link', 'data-a': lk.a.p, 'data-b': lk.b.p });
+      g.appendChild(svg('path', { d: linkPath(lk.a, lk.b, H), 'class': lineClass(lk.e) }));
+      frag.appendChild(g);
+      drawn[lk.e.k] = 1;
+    });
+    // שאר הקשרים (אמו, רב נוסף, אמר בשם): רק כשעומדים על הכרטיס
     L.nodes.forEach(function (A) {
+      if (A.p == null) return;
       G.P[A.p].out.forEach(function (e) {
-        var B = L.at[e.b]; if (!B || e.t === T.SIBLING || !visibleType(e.t)) return;
-        if (A.band !== B.band && !(A.spine && B.spine)) return;
+        var B = L.at[e.b]; if (!B || drawn[e.k] || e.t === T.SIBLING || !visibleType(e.t)) return;
         if (nextSpine[e.a + ',' + e.b] || nextSpine[e.b + ',' + e.a]) return;
-        // "אמר בשם" מופיע רק כשעומדים על הכרטיס, כדי שהעץ לא יתמלא בקווים
-        var g = svg('g', { 'class': 'link' + (e.t === T.QUOTE ? ' is-hover-only' : ''), 'data-a': e.a, 'data-b': e.b });
+        var g = svg('g', { 'class': 'link is-hover-only', 'data-a': e.a, 'data-b': e.b });
         g.appendChild(svg('path', { d: linkPath(A, B, H), 'class': lineClass(e) }));
         frag.appendChild(g);
       });
@@ -422,7 +456,7 @@
       st.textContent = (B.sub ? B.sub + ' · ' : '') + fmt(B.count) + (B.count === 1 ? ' דמות' : ' דמויות');
       g.appendChild(st);
       // מקורות: לחיצה פותחת בספר
-      var px = -L.HALF + 28;
+      var px = -L.VIEW_HALF + 28;
       B.refs.forEach(function (r) {
         var lab = eraRefLabel(r), w = 22 + lab.length * 7.1;
         var pg = svg('g', { 'class': 'src-pill', tabindex: '0', role: 'button', 'aria-label': 'פתיחת המקור: ' + lab });
@@ -442,10 +476,9 @@
     L.subs.forEach(function (sb) {
       var t = svg('text', { x: sb.x, y: sb.y, 'class': 'band-group' + (sb.tribe ? ' is-tribe' : ''), 'text-anchor': 'start', direction: 'rtl' });
       var txt;
-      if (sb.cluster) {
-        var c = sb.cluster;
-        txt = c.kind === 'rest' ? 'ועוד בתקופה הזאת' : c.kind === 'rel' ? 'הקשורים ל' + G.P[c.head].name.replace(/^ה(?=[א-ת]+["״]|בעל )/, '') : G.P[c.head].name + (c.kind === 'tea' ? ' ותלמידיו' : c.kind === 'both' ? ', משפחתו ותלמידיו' : ' ומשפחתו');
-      } else txt = /^(מאדם|יושבי|בספרי|שאר|חצי)/.test(sb.text) ? sb.text : 'שבט ' + sb.text;
+      if (sb.rest) txt = 'ועוד בתקופה הזאת';
+      else if (sb.root != null) txt = G.P[sb.root].name + (sb.kind === 'tea' ? ' ותלמידיו' : sb.kind === 'both' ? ', משפחתו ותלמידיו' : ' ומשפחתו');
+      else txt = /^(מאדם|יושבי|בספרי|שאר|חצי)/.test(sb.text) ? sb.text : 'שבט ' + sb.text;
       t.textContent = txt + '  ·  ' + fmt(sb.n);
       hf.appendChild(t);
       if (sb.x0 != null) hf.appendChild(svg('path', { d: 'M' + sb.x0 + ' ' + (sb.y + 10) + ' H' + sb.x, 'class': 'band-group-rule' }));
@@ -453,22 +486,23 @@
     el.labels.appendChild(hf);
     // הכרטיסים
     var nf = document.createDocumentFragment();
-    L.nodes.forEach(function (n) { nf.appendChild(eraCard(n, H)); });
+    L.nodes.forEach(function (n) { nf.appendChild(n.p == null ? eraMore(n, H) : eraCard(n, H)); });
     // מספר הדור, ליד השלשלת
     var seen = {};
     L.nodes.forEach(function (n) {
       if (!n.spine || seen[n.row]) return; seen[n.row] = 1;
       var lb = KDEras.genLabel(ER, n.row); if (!lb) return;
       var row = L.nodes.filter(function (m) { return m.spine && m.row === n.row; });
-      var right = Math.max.apply(null, row.map(function (m) { return m.x + m.w / 2; }));
+      var left = Math.min.apply(null, row.map(function (m) { return m.x - m.w / 2; }));
       var g = svg('g', { 'class': 'gen-badge' });
       var tt = svg('title', {}); tt.textContent = lb.tip; g.appendChild(tt);
-      g.appendChild(svg('circle', { cx: right + 26, cy: n.y, r: 14, 'class': 'gen-badge-c' }));
-      var t = svg('text', { x: right + 26, y: n.y + 4.5, 'text-anchor': 'middle', 'class': 'gen-badge-t' }); t.textContent = lb.text; g.appendChild(t);
+      g.appendChild(svg('circle', { cx: left - 26, cy: n.y, r: 14, 'class': 'gen-badge-c' }));
+      var t = svg('text', { x: left - 26, y: n.y + 4.5, 'text-anchor': 'middle', 'class': 'gen-badge-t' }); t.textContent = lb.text; g.appendChild(t);
       nf.appendChild(g);
     });
     el.nodes.appendChild(nf);
-    if (state.erasView && !keep) { state.view.x = state.erasView.x; state.view.y = state.erasView.y; state.view.k = state.erasView.k; fitEras(true); }
+    if (keep === 'view') applyView();
+    else if (state.erasView && !keep) { state.view.x = state.erasView.x; state.view.y = state.erasView.y; state.view.k = state.erasView.k; fitEras(true); }
     else fitEras(!!keep);
   }
   function shortName(nm, max) { return nm.length > max ? nm.slice(0, max - 1) + '…' : nm; }
@@ -506,14 +540,41 @@
       [-6, 0, 6].forEach(function (o) { dg.appendChild(svg('circle', { cx: dx + o, cy: dy, r: 1.8, 'class': 'dots-dot' })); });
       g.appendChild(dg); bindBubbleAnchor(dg, bn);
     }
+    // כפתור הענף: פתיחה (+ מספר הצאצאים) וסגירה
+    if (n.kids && !n.spine) {
+      var lab = n.open ? '−' : '+' + fmt(n.kids), pw = Math.max(26, 14 + lab.length * 7.5);
+      var tg = svg('g', { 'class': 'era-toggle' + (n.open ? ' is-open' : ''), tabindex: '0', role: 'button', 'data-toggle': n.p,
+        'aria-label': (n.open ? 'סגירת הענף של ' : 'פתיחת הענף של ') + p.name + (n.open ? '' : ': ' + n.kids) });
+      var tt2 = svg('title', {}); tt2.textContent = n.open ? 'סגירת הענף' : 'פתיחת הענף: ' + fmt(n.kids) + ' צאצאים ותלמידים'; tg.appendChild(tt2);
+      tg.appendChild(svg('rect', { x: n.x - pw / 2, y: n.y + H / 2 + 3, width: pw, height: 22, rx: 11, 'class': 'era-toggle-box' }));
+      var tl = svg('text', { x: n.x, y: n.y + H / 2 + 18.5, 'text-anchor': 'middle', 'class': 'era-toggle-text' }); tl.textContent = lab; tg.appendChild(tl);
+      g.appendChild(tg);
+    }
     g.addEventListener('pointerenter', function () { hot(n.p, true); });
     g.addEventListener('pointerleave', function () { hot(n.p, false); });
     return g;
   }
+  // "עוד": שאר הבנים או התלמידים
+  function eraMore(n, H) {
+    var g = svg('g', { 'class': 'more era-more', tabindex: '0', role: 'button', 'data-more': n.more, 'aria-label': 'הצג עוד ' + n.n });
+    g.appendChild(svg('rect', { x: n.x - n.w / 2, y: n.y - 15, width: n.w, height: 30, rx: 15, 'class': 'more-box' }));
+    var t = svg('text', { x: n.x, y: n.y + 4, 'text-anchor': 'middle', 'class': 'more-text' }); t.textContent = 'עוד ' + fmt(n.n);
+    g.appendChild(t);
+    return g;
+  }
+  // פתיחה וסגירה של ענף, בלי שהמסך יקפוץ: הכרטיס נשאר באותו מקום
+  function eraToggle(p, kind) {
+    var old = ERL && ERL.at[p];
+    if (kind === 'more') state.eraMore[p] = true;
+    else state.eraOpen[p] = !(ERL && ERL.at[p] && ERL.at[p].open);
+    ERL = null; var L = erasLayout(); var now = L.at[p];
+    if (old && now) { state.view.x += (old.x - now.x) * state.view.k; state.view.y += (old.y - now.y) * state.view.k; }
+    renderEras('view');
+  }
   function fitEras(keepY) {
     var r = el.canvas.getBoundingClientRect();
     var W = r.width || 900;
-    var k = Math.max(0.42, Math.min(1, (W - 48) / ERL.box.w));
+    var k = Math.max(0.42, Math.min(1, (W - 48) / Math.min(ERL.box.w, 2 * ERL.VIEW_HALF)));
     var v = state.view, yTop = (0 - v.y) / v.k;
     v.k = k; v.x = W / 2;
     v.y = keepY && isFinite(yTop) ? -yTop * k : 20;
@@ -942,7 +1003,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.1';
+  var VERSION = '1.4.2';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };

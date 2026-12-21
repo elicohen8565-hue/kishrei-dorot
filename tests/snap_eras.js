@@ -24,7 +24,7 @@ const [y0 = 0, hh = 1400, out = 'eras'] = process.argv.slice(2);
   .is-spine .node-box{fill:${C.primary};stroke:${C.primary}} .is-spine .node-name{fill:#fff;font-weight:600} .is-spine .node-role{fill:#f3e6dc}
   .dots-bg{fill:#f4ebe4} .dots-dot{fill:${C.onVar}} .is-spine .dots-bg{fill:#ffffff33} .is-spine .dots-dot{fill:#fff}
   .ln{fill:none;stroke-width:1.6} .ln-fam{stroke:#7c5635} .ln-tea{stroke:#4f6b3b} .ln-quo{stroke:${C.outline};stroke-dasharray:.5 5;stroke-width:2.2} .ln-soft{stroke-dasharray:7 5}
-  .is-hover-only{display:none} .badge-doubt{fill:#b3261e} .badge-doubt-text{fill:#fff;font-size:11px} .badge-hit{fill:transparent}
+  .is-hover-only{display:none} .era-toggle-box{fill:#7c5635;stroke:#fff;stroke-width:2} .era-toggle-text{fill:#fff;font-size:11px;font-weight:700} .is-open .era-toggle-box{fill:#fff;stroke:#7c5635} .is-open .era-toggle-text{fill:#7c5635} .more-box{fill:#fff;stroke:#d7c3b8} .more-text{fill:#7c5635;font-size:12px} .ln-neutral{stroke:#85746a} .badge-doubt{fill:#b3261e} .badge-doubt-text{fill:#fff;font-size:11px} .badge-hit{fill:transparent}
   .gen-badge-c{fill:#fff;stroke:#b89c86} .gen-badge-t{fill:#7c5635;font-size:12px;font-weight:700}
   .band-group.is-tribe{fill:${C.on};font-size:15px}
   .is-guess .node-box{stroke:${C.outline};stroke-dasharray:4 3} title{display:none}`;
