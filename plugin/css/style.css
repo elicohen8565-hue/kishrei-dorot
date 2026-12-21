@@ -475,19 +475,7 @@ body.mode-eras .person-only { display: none !important; }
 .src-pill-text { fill: var(--color-primary); font-size: var(--text-meta); font-weight: 600; }
 
 .spine-link { fill: none; stroke: var(--color-primary); stroke-width: 2.4; stroke-linecap: round; opacity: 0.55; }
-.era-spine { cursor: pointer; }
-.era-spine-box { fill: var(--color-primary); stroke: var(--color-primary); stroke-width: 1; filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--color-shadow) 25%, transparent)); }
-.era-spine-name { fill: var(--color-on-primary); font-size: var(--text-body); font-weight: 700; pointer-events: none; }
-.era-spine:hover .era-spine-box { fill: color-mix(in srgb, var(--color-primary) 86%, var(--color-on-surface)); }
-.era-spine:focus { outline: none; }
-.era-spine:focus-visible .era-spine-box { stroke: var(--color-on-surface); stroke-width: 2.5; }
 
-.era-chip { cursor: pointer; }
-.era-chip-box { fill: var(--surface-card); stroke: var(--color-outline-variant); stroke-width: 1; transition: fill 120ms ease, stroke 120ms ease; }
-.era-chip-name { fill: var(--color-on-surface); font-size: var(--text-body-sm); pointer-events: none; }
-.era-chip.is-guess .era-chip-box { stroke: var(--color-outline); stroke-dasharray: 4 3; }
-.era-chip:hover .era-chip-box { fill: color-mix(in srgb, var(--color-primary) 10%, var(--surface-card)); stroke: var(--color-primary); }
-.era-chip:hover .era-chip-name { fill: var(--color-primary); }
 
 .era-now {
   position: absolute; top: var(--space-smd); inset-inline-start: 50%; transform: translateX(50%);
@@ -505,10 +493,19 @@ body.mode-eras .person-only { display: none !important; }
 .quick-eras:hover { background: color-mix(in srgb, var(--color-primary) 88%, var(--color-on-surface)); }
 .gen-badge-c { fill: var(--surface-card); stroke: color-mix(in srgb, var(--color-primary) 45%, transparent); stroke-width: 1.2; }
 .gen-badge-t { fill: var(--color-primary); font-size: var(--text-meta); font-weight: 700; }
-.era-chip.is-head .era-chip-box { fill: color-mix(in srgb, var(--color-primary) 8%, var(--surface-card)); stroke: color-mix(in srgb, var(--color-primary) 45%, transparent); }
-.era-chip.is-head .era-chip-name { font-weight: 600; }
-.era-chip-note { fill: var(--color-on-surface-variant); font-size: var(--text-micro); pointer-events: none; }
 
 @keyframes kd-flash { 0%, 100% { opacity: 1; } 25%, 75% { opacity: 0.35; } }
-.is-flash .era-chip-box, .is-flash .era-spine-box { stroke: var(--color-primary); stroke-width: 3; animation: kd-flash 0.8s ease-in-out 3; }
-.is-flash .era-chip-box { fill: color-mix(in srgb, var(--color-primary) 16%, var(--surface-card)); }
+
+/* כל הדורות: אותם כרטיסים כמו באילן */
+.node.is-spine .node-box { fill: var(--color-primary); stroke: var(--color-primary); filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--color-shadow) 25%, transparent)); }
+.node.is-spine .node-name { fill: var(--color-on-primary); font-weight: 600; }
+.node.is-spine .node-role { fill: var(--color-on-primary); fill-opacity: 0.85; }
+.node.is-spine .dots-bg { fill: var(--color-on-primary); fill-opacity: 0.16; }
+.node.is-spine .dots-dot { fill: var(--color-on-primary); }
+.node.is-spine:hover .node-box { fill: color-mix(in srgb, var(--color-primary) 86%, var(--color-on-surface)); }
+.node.is-spine:focus-visible .node-box { stroke: var(--color-on-surface); stroke-width: 2.5; }
+.node.is-guess .node-box { stroke: var(--color-outline); stroke-dasharray: 4 3; }
+.band-group.is-tribe { fill: var(--color-on-surface); font-size: var(--text-body); }
+.is-flash .node-box { stroke: var(--color-primary); stroke-width: 3; animation: kd-flash 0.8s ease-in-out 3; }
+.link.is-hover-only { opacity: 0; transition: opacity 120ms ease; }
+.link.is-hover-only.is-hot { opacity: 1; }

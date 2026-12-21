@@ -19,16 +19,19 @@ const [y0 = 0, hh = 1400, out = 'eras'] = process.argv.slice(2);
   .band-group{fill:${C.primary};font-size:14px;font-weight:600} .band-group-rule{stroke:${C.outlineVar}}
   .src-pill-box{fill:#f4ebe4;stroke:#d4bba7} .src-pill-text{fill:${C.primary};font-size:12.5px;font-weight:600}
   .spine-link{fill:none;stroke:${C.primary};stroke-width:2.4;opacity:.55}
-  .era-spine-box{fill:${C.primary}} .era-spine-name{fill:#fff;font-size:15.5px;font-weight:700}
-  .era-chip-box{fill:${C.card};stroke:${C.outlineVar}} .era-chip-name{fill:${C.on};font-size:13.5px}
-  .gen-badge-c{fill:#fff;stroke:#b89c86} .gen-badge-t{fill:#7c5635;font-size:12px;font-weight:700} .band-group{fill:#7c5635}
-  .is-head .era-chip-box{fill:#f7efe9;stroke:#c3a48e} .is-head .era-chip-name{font-weight:600}
-  .era-chip-note{fill:#52443c;font-size:10.5px}
-  .is-guess .era-chip-box{stroke:${C.outline};stroke-dasharray:4 3} title{display:none}`;
+  .node-box{fill:${C.card};stroke:${C.outlineVar}} .node-name{fill:${C.on};font-size:13.5px;font-weight:500} .node-role{fill:${C.onVar};font-size:11px}
+  .k-fam .node-accent,.k-fam .node-role{fill:#7c5635} .k-tea .node-accent,.k-tea .node-role{fill:#4f6b3b} .node-accent{fill:${C.outline}}
+  .is-spine .node-box{fill:${C.primary};stroke:${C.primary}} .is-spine .node-name{fill:#fff;font-weight:600} .is-spine .node-role{fill:#f3e6dc}
+  .dots-bg{fill:#f4ebe4} .dots-dot{fill:${C.onVar}} .is-spine .dots-bg{fill:#ffffff33} .is-spine .dots-dot{fill:#fff}
+  .ln{fill:none;stroke-width:1.6} .ln-fam{stroke:#7c5635} .ln-tea{stroke:#4f6b3b} .ln-quo{stroke:${C.outline};stroke-dasharray:.5 5;stroke-width:2.2} .ln-soft{stroke-dasharray:7 5}
+  .is-hover-only{display:none} .badge-doubt{fill:#b3261e} .badge-doubt-text{fill:#fff;font-size:11px} .badge-hit{fill:transparent}
+  .gen-badge-c{fill:#fff;stroke:#b89c86} .gen-badge-t{fill:#7c5635;font-size:12px;font-weight:700}
+  .band-group.is-tribe{fill:${C.on};font-size:15px}
+  .is-guess .node-box{stroke:${C.outline};stroke-dasharray:4 3} title{display:none}`;
   const vp = w.document.getElementById('viewport').cloneNode(true); vp.removeAttribute('transform');
-  const W = 1700;
+  const W = 1840;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${hh}" viewBox="${-W/2} ${y0} ${W} ${hh}"><style>${css}</style><rect x="${-W/2}" y="${y0}" width="100%" height="100%" fill="${C.panel}"/>${vp.outerHTML}</svg>`;
   fs.writeFileSync(path.join(__dirname, '..', 'shots', out + '.svg'), svg);
-  const L = w.KDEras.layout(w.KDEras.build(w.__kd.G));
+  const L = w.__kd.erasLayout();
   console.log('total height', L.box.h, 'boxes', L.boxes.map(b => b.band + ':' + Math.round(b.top)).join(' '));
 })();

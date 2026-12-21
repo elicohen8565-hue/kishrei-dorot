@@ -514,12 +514,28 @@ async function page(opts) {
   // הממשק
   d.querySelector('[data-mode=eras]').click();
   check(d.body.classList.contains('mode-eras'), 'מעבר ל"כל הדורות"');
-  check(d.querySelectorAll('#nodes .era-spine').length === 72, 'כל השלשלת מצוירת: ' + d.querySelectorAll('#nodes .era-spine').length);
-  check(d.querySelectorAll('#nodes .era-chip').length + d.querySelectorAll('#nodes .era-spine').length === G.P.length, 'כל הדמויות בעץ התקופות');
-  check(d.querySelectorAll('#erasToc .toc-item').length === 21, 'תוכן: 21 תקופות');
-  check(d.querySelectorAll('.src-pill').length >= 10, 'מקורות לכותרות התקופות');
-  check(d.querySelectorAll('.gen-badge').length === 65, 'מספר דור ליד כל שורה בשלשלת');
-  const chip = [...d.querySelectorAll('#nodes .era-chip')].find(g => /^חוה/.test(g.textContent.trim()) || g.querySelector('text').textContent === 'חוה');
+  const cards = d.querySelectorAll('#nodes .era-card');
+  check(d.querySelectorAll('#nodes .era-card.is-spine').length === 72, 'כל השלשלת מצוירת: ' + d.querySelectorAll('#nodes .era-card.is-spine').length);
+  check(cards.length === G.P.length, 'כל הדמויות בעץ התקופות');
+  check([...cards].every(g => g.classList.contains('node') && g.querySelector('.node-box')), 'כל הדורות מצויר בכרטיסים כמו האילן');
+  check(d.querySelectorAll('#links .link').length > 1500, 'קווים בין אב לבן ובין רב לתלמיד: ' + d.querySelectorAll('#links .link').length);
+  const pid = n => find(n).i;
+  check(!!d.querySelector('#links .link[data-a="' + pid('יעקב') + '"][data-b="' + pid('ראובן') + '"]') && d.querySelectorAll('#links .spine-link').length === 82, 'קו מיעקב לראובן, והשלשלת מחוברת מדור לדור');
+  check(d.querySelectorAll('#links .link .ln-tea').length > 100 && d.querySelectorAll('#links .link .ln-fam').length > 1000, 'קווים בצבעים של משפחה ושל רב ותלמיד');
+  const cardOf = n => d.querySelector('#nodes .era-card[data-p="' + pid(n) + '"]');
+  check(cardOf('קין') && /בנו של אדם/.test(cardOf('קין').textContent), 'בכרטיס: בנו של אדם');
+  check(cardOf('רבי חיים ויטאל').querySelector('.dots'), 'שלוש נקודות למקורות בכל הדורות');
+  // הפריסה: אין כרטיסים זה על זה, ואב מעל בנו
+  const LL = w.__kd.erasLayout();
+  let over = 0; const ns = LL.nodes.slice().sort((a, b) => a.y - b.y);
+  for (let i = 0; i < ns.length; i++) for (let j = i + 1; j < ns.length && ns[j].y - ns[i].y < LL.NODE_H; j++)
+    if (Math.abs(ns[i].x - ns[j].x) < (ns[i].w + ns[j].w) / 2) over++;
+  check(over === 0, 'אין כרטיסים זה על זה: ' + over);
+  let up = 0, all = 0;
+  G.E.forEach(e => { if (e.t !== 0) return; const A = LL.at[e.a], B = LL.at[e.b]; if (!A || !B || A.band !== B.band) return; all++; if (A.y < B.y) up++; });
+  check(up / all > 0.97, 'האב מעל בנו בכל הדורות: ' + up + ' מתוך ' + all);
+  check(LL.nodes.every(n => Math.abs(n.x) + n.w / 2 <= LL.HALF), 'הכל בתוך הרוחב');
+  const chip = cardOf('חוה');
   check(!!chip, 'חוה בעץ התקופות');
   chip.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
   check(!d.body.classList.contains('mode-eras') && d.getElementById('focusName').textContent === 'חוה', 'לחיצה על שם פותחת את האילן שלו');
