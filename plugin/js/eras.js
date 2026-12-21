@@ -34,7 +34,8 @@
     var firstSp = -1, lastSp = -1;
     bands.forEach(function (B, i) { if (B.spine.length) { if (firstSp < 0) firstSp = i; lastSp = i; } });
     bands.forEach(function (B, i) { B.chain = i >= firstSp && i <= lastSp; });
-    return { bands: bands, inSpine: inSpine, spineNo: spineNo, spineCount: (d.spine || []).length, notes: notes, how: d.bandHow || [], spineSrc: d.spineSrc || {}, lastSpineBand: lastSp };
+    var yearOf = {}; (d.year || []).forEach(function (x) { yearOf[x[0]] = x[1]; });
+    return { yearOf: yearOf, bands: bands, inSpine: inSpine, spineNo: spineNo, spineCount: (d.spine || []).length, notes: notes, how: d.bandHow || [], spineSrc: d.spineSrc || {}, lastSpineBand: lastSp };
   }
 
   // ---------------------------------------------------------------- עץ משפחה
@@ -303,20 +304,32 @@
       var yb = Math.max.apply(null, cols.map(function (C) { return C.any ? C.bottom : y0; }));
       if (singles.length) {
         yb += trees.length ? TREE_GAP : 0;
-        subs.push({ rest: true, n: singles.length, x: BASE_HALF - 36, x0: split ? CHANNEL : null, y: yb + 14, band: band });
-        var parts = split ? [[singles.slice(0, Math.ceil(singles.length / 2)), BASE_HALF - 36, CHANNEL], [singles.slice(Math.ceil(singles.length / 2)), -CHANNEL, -BASE_HALF + 36]]
-          : [[singles, BASE_HALF - 36, -BASE_HALF + 36]];
-        var yEnd = yb + TITLE_H;
-        parts.forEach(function (pt) {
-          var yy2 = yb + TITLE_H + NODE_H / 2, x = pt[1];
-          pt[0].forEach(function (p) {
-            var w = W(p);
-            if (x - w < pt[2] - 0.5 && x < pt[1]) { x = pt[1]; yy2 += NODE_H + LINE_GAP; }
-            put({ p: p, w: w }, x - w / 2, yy2, band); x -= w + NODE_GAP;
-          });
-          yEnd = Math.max(yEnd, yy2 + NODE_H / 2);
+        // מי שיש לו שנה בספר: לפי המאות, מהמוקדם למאוחר; השאר בסוף
+        var Y = M.yearOf || {}, groups = [], byC = {};
+        singles.forEach(function (p) { var c = Y[p] ? Math.floor(Y[p] / 100) * 100 : -1; (byC[c] = byC[c] || []).push(p); });
+        var cs = Object.keys(byC).map(Number).sort(function (a, b) { return (a < 0) - (b < 0) || a - b; });
+        if (cs.length === 1 && cs[0] < 0) groups.push({ rest: true, list: singles });
+        else cs.forEach(function (c) {
+          var list = byC[c].sort(function (a, b) { return Y[a] - Y[b]; });
+          groups.push(c < 0 ? { rest: true, list: list } : { text: centuryLabel(c), list: list });
         });
-        yb = yEnd;
+        groups.forEach(function (gr, gi) {
+          if (gi) yb += 18;
+          subs.push({ rest: gr.rest, text: gr.text, plain: !!gr.text, n: gr.list.length, x: BASE_HALF - 36, x0: split ? CHANNEL : null, y: yb + 14, band: band });
+          var parts = split ? [[gr.list.slice(0, Math.ceil(gr.list.length / 2)), BASE_HALF - 36, CHANNEL], [gr.list.slice(Math.ceil(gr.list.length / 2)), -CHANNEL, -BASE_HALF + 36]]
+            : [[gr.list, BASE_HALF - 36, -BASE_HALF + 36]];
+          var yEnd = yb + TITLE_H;
+          parts.forEach(function (pt) {
+            var yy2 = yb + TITLE_H + NODE_H / 2, x = pt[1];
+            pt[0].forEach(function (p) {
+              var w = W(p);
+              if (x - w < pt[2] - 0.5 && x < pt[1]) { x = pt[1]; yy2 += NODE_H + LINE_GAP; }
+              put({ p: p, w: w }, x - w / 2, yy2, band); x -= w + NODE_GAP;
+            });
+            yEnd = Math.max(yEnd, yy2 + NODE_H / 2);
+          });
+          yb = yEnd;
+        });
       }
       return yb;
     }
@@ -344,6 +357,12 @@
     return L.boxes.length ? L.boxes[L.boxes.length - 1].band : -1;
   }
 
+  // "ד"א ת"ת עד תתצ"ט": מאה שנה, לפי השנים שבסדר הדורות
+  function centuryLabel(c) {
+    var k = Math.floor(c / 1000), h = c % 1000, K = { 2: 'ב', 3: 'ג', 4: 'ד', 5: 'ה' }[k] || '';
+    function q(n) { var g = gem(n); return g.length > 1 ? g.slice(0, -1) + '"' + g.slice(-1) : g + "'"; }
+    return 'בשנים ' + K + '"א ' + (h ? q(h) : 'ק') + ' עד ' + q(h + 99);
+  }
   function gem(n) {
     var out = '', T = [[400,'ת'],[300,'ש'],[200,'ר'],[100,'ק'],[90,'צ'],[80,'פ'],[70,'ע'],[60,'ס'],[50,'נ'],[40,'מ'],[30,'ל'],[20,'כ'],[10,'י'],[9,'ט'],[8,'ח'],[7,'ז'],[6,'ו'],[5,'ה'],[4,'ד'],[3,'ג'],[2,'ב'],[1,'א']];
     T.forEach(function (t) { while (n >= t[0]) { out += t[1]; n -= t[0]; } });

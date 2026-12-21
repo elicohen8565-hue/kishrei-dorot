@@ -259,6 +259,26 @@ for n, src, quote in ACH2.MEMBERS:
     hits = AV.find(src, quote); assert hits, ('member quote not found', n, quote)
     co, name, q, _ = AV.SRC[src]
     SOLO[ach_pid(n)] = [book_id(co, name, q), AV.place(src, hits[0]), '#' + str(hits[0]), quote]
+# 8ב. "מפתח לסדר הדורות": דמויות מהגאונים ואילך, כל אחת עם השורה שלה בספר (idx_curated, נוצר ב-idx/gen_idx.py)
+import idx_curated as IDX
+SHB = book_id(*AV.SRC['SH'][:3])
+YEAR = {}
+for n, era_, quote, yr in IDX.MEMBERS:
+    hits = AV.find('SH', quote); assert hits, ('idx member not found', n)
+    pid_ = person('L', n, era_)
+    SOLO[pid_] = [SHB, AV.place('SH', hits[0]), '#' + str(hits[0]), quote]
+    if yr: YEAR[pid_] = yr
+TYPES_ = ['parent','teacher','quote','sibling','inlaw','uncle','spouse']
+def idx_pid(n):
+    if n.startswith('E|'):
+        c = [k for k, v in P.items() if v['n'] == n[2:]]
+        assert len(c) == 1, ('idx existing', n, c)
+        return c[0]
+    return person('L', n)
+for t, a, b, quote in IDX.REL:
+    hits = AV.find('SH', quote); assert hits, ('idx rel not found', quote)
+    edge(TYPES_[t], idx_pid(a), idx_pid(b), 'h', [((ACH_ORDER['SH'], 0, hits[0], 0), SHB, AV.place('SH', hits[0]), '#' + str(hits[0]), None)])
+print('seder hadorot index:', len(IDX.MEMBERS), 'figures,', len(IDX.REL), 'relations')
 # 9. התנ"ך, פסוק אחר פסוק (tan_full): כל קשר נבדק מול לשון הפסוק
 from tan_full import R as TFULL, FEM as TFEM
 from tv import verse as tverse
@@ -439,7 +459,8 @@ for pid, alias, rs, note in AKA:
     rs = sorted(rs, key=lambda r: r[0])
     aka.append([IX[pid], alias, [[r[1], r[2], r[3]] + ([r[4]] if len(r) > 4 and r[4] else []) for r in rs]] + ([note] if note else []))
 data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL, 'edges': edges, 'aka': aka,
-        'solo': [[IX[pid]] + r for pid, r in SOLO.items()]}
+        'solo': [[IX[pid]] + r for pid, r in SOLO.items()],
+        'year': [[IX[pid], y] for pid, y in YEAR.items() if pid in IX]}
 import bands; bands.add_bands(data)
 json.dump(data, open('work/data.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 st = collections.Counter((TYPES[e[0]], e[3]) for e in edges)

@@ -478,7 +478,7 @@
       var txt;
       if (sb.rest) txt = 'ועוד בתקופה הזאת';
       else if (sb.root != null) txt = G.P[sb.root].name + (sb.kind === 'tea' ? ' ותלמידיו' : sb.kind === 'both' ? ', משפחתו ותלמידיו' : ' ומשפחתו');
-      else txt = /^(מאדם|יושבי|בספרי|שאר|חצי)/.test(sb.text) ? sb.text : 'שבט ' + sb.text;
+      else txt = sb.plain || /^(מאדם|יושבי|בספרי|שאר|חצי)/.test(sb.text) ? sb.text : 'שבט ' + sb.text;
       t.textContent = txt + '  ·  ' + fmt(sb.n);
       hf.appendChild(t);
       if (sb.x0 != null) hf.appendChild(svg('path', { d: 'M' + sb.x0 + ' ' + (sb.y + 10) + ' H' + sb.x, 'class': 'band-group-rule' }));
@@ -1003,7 +1003,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.2';
+  var VERSION = '1.4.3';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };

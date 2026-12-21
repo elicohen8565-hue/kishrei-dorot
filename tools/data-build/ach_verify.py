@@ -29,6 +29,7 @@ def place(src, i):
         sec = h4 = None; mil = 0
         for j in range(i, -1, -1):
             t = L[j]
+            if t.startswith('<h3>מפתח לסדר הדורות'): return 'מפתח לסדר הדורות'
             if h4 is None:
                 m = re.match(r'<h4>פרק (.*?)</h4>', t)
                 if m: h4 = m.group(1)
@@ -68,8 +69,8 @@ def place(src, i):
             m = re.match(r'<h4>\s*(.*?)\s*</h4>', L[j])
             if m: return m.group(1).replace("''", '"')
         return 'ילקוט יוסף'
+_ncache = {}
 def find(src, quote):
     q = norm(quote)
-    L = lines(src)
-    hits = [i for i, l in enumerate(L) if q in norm(l)]
-    return hits
+    if src not in _ncache: _ncache[src] = [norm(l) for l in lines(src)]
+    return [i for i, l in enumerate(_ncache[src]) if q in l]
