@@ -1,5 +1,5 @@
 import subprocess, re, os, json, functools
-ROOT='/tmp/olib'
+ROOT=os.environ.get('KD_OTZ_LIB', 'work/otzaria-library')
 def _ls():
     out=subprocess.run(['git','-c','core.quotepath=off','ls-tree','-r','--name-only','HEAD'],cwd=ROOT,capture_output=True,text=True).stdout
     return out.splitlines()

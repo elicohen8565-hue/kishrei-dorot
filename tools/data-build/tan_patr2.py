@@ -39,7 +39,7 @@ for (x, y), refs in pairs.items():
     elif y in names: cat['father_known'].append((x, y, refs))
     else: cat['new'].append((x, y, refs))
 for k, L in cat.items(): print(k, len(L))
-json.dump({k: [[x, y, r] for x, y, r in L] for k, L in cat.items()}, open('/tmp/patr.json', 'w'), ensure_ascii=False)
+json.dump({k: [[x, y, r] for x, y, r in L] for k, L in cat.items()}, open('work/patr.json', 'w'), ensure_ascii=False)
 for k in ('both_known', 'child_known', 'father_known'):
     print('==', k)
     for x, y, r in sorted(cat[k], key=lambda t: t[2][0]):
