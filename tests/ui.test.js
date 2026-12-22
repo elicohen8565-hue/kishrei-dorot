@@ -663,6 +663,11 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.60: יעל אשת חבר הקיני
+  {
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    check(!!fE('חבר הקיני', 'יעל', 6) && !fE('חבר', 'יעל', 6), 'יעל אשת חבר הקיני, ולא חבר בן בריעה');
+  }
   // 1.4.59: מהתנ"ך: נשות רחבעם ובניו, יהושבעת, בת פרעה
   {
     const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
