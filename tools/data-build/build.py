@@ -103,7 +103,8 @@ ROLE_A = {'father':'אביו של','brother':'אחיו של','fatherinlaw':'חמ
 ROLE_B = {'father':'בנו של','brother':'אחיו של','fatherinlaw':'חתנו של','soninlaw':'חמיו של','nephew':'אחי אמו של','teacher':'תלמידו של'}
 ALLOW_PAIRS = {('רב הונא','רבה בר רב הונא'),('רב אשי','מר בר רב אשי'),('רב אשי','מר בריה דרב אשי'),('רבינא','מר בריה דרבינא'),
                ('רבי שמעון','רבי אלעזר ברבי שמעון'),('רבי יוסי','רבי ישמעאל ברבי יוסי'),('רבי יוסי','רבי אלעזר ברבי יוסי'),
-               ('רבי יוסי','רבי מנחם ברבי יוסי'),('רבי יהודה','רבי יוסי ברבי יהודה'),('רבי חנינא','רבי חמא ברבי חנינא')}
+               ('רבי יוסי','רבי מנחם ברבי יוסי'),('רבי יהודה','רבי יוסי ברבי יהודה'),('רבי חנינא','רבי חמא ברבי חנינא'),
+               ('רבי צדוק','רבי אליעזר בן רבי צדוק'),('רבי צדוק','רבי אלעזר בן רבי צדוק'),('רבי חייא','חזקיה בר רבי חיא'),('רבי חייא','רבי יהודה בן רבי חייא')}
 def kin_nodes(kind, x, y):
     """x <kind-of> y ; generic names become their own described node, so two sages with one name never merge"""
     cx, cy = canon(x), canon(y)
@@ -485,7 +486,6 @@ import dupes_curated
 DMERGE.update(dupes_curated.DUP)
 # סדר הדורות, סדר תנאים ואמוראים: "חזקיה בנו של ר' חייא הגדול ואחיו יהודה"
 DMERGE['רבי חיא (אביו של חזקיה בר רבי חיא)'] = 'רבי חייא'
-DMERGE['רבי חייא (אביו של רבי יהודה בן רבי חייא)'] = 'רבי חייא'
 # סדר הדורות ד"א תתקל"ה: "רבינו קלונימוס הזקן אשר הוליד רבינו שמואל חסיד ... אשר הוליד ... רבינו יהודה חסיד"
 DMERGE['רבי קלונימוס (אביו של רבי שמואל חסיד בר קלונימוס הזקן)'] = 'רבי קלונימוס הזקן'
 DMERGE['רבנו שמואל החסיד (אביו של רבי יהודה החסיד)'] = 'רבי שמואל חסיד בר קלונימוס הזקן'
@@ -528,6 +528,27 @@ for k, v in P.items():
     if v['n'].strip() == 'רבי יהודה מפרישי (ד"א תתקל"ה)' and k in SOLO:
         v['n'] = 'רבי יהודה מפרישי בר שמואל' if 'בר שמואל' in SOLO[k][3] else 'רבי יהודה מפרישי בר יצחק'
 print('merged duplicates:', len(DMERGE))
+# 13ב. אב שנודע רק מצורת השם ("פלוני בר רב יצחק") אינו מעיד שכל הנקראים "בר רב יצחק" אחים.
+# כשלאב בשם של מילה אחת (בלי כינוי או שם אב) יש שני בנים או יותר שידועים רק מצורת השם, כל בן מקבל אב משלו.
+SPLIT_KEEP = set()
+_kids = collections.defaultdict(list); _xkids = collections.Counter()
+for k, e in E.items():
+    if e['t'] == 'parent':
+        if e['f'] <= {'n'}: _kids[e['a']].append(k)
+        else: _xkids[e['a']] += 1
+n_split = 0
+for fa, ks in list(_kids.items()):
+    nm = P[fa]['n']
+    if fa in SPLIT_KEEP or len(ks) + _xkids[fa] < 2 or '(' in nm or not fa.startswith('C:'): continue
+    if len([w for w in nm.split() if w not in ('רבי', 'רב', 'מר', 'רבן')]) != 1: continue
+    for k in ks:
+        if any((nm, P[k[2]]['n']) == (pa_, DMERGE.get(ch_, ch_)) or (nm, P[k[2]]['n']) == (pa_, ch_) for pa_, ch_ in ALLOW_PAIRS): continue
+        e = E.pop(k); ch = e['b']
+        st = person('C', nm + ' (אביו של ' + P[ch]['n'] + ')', P[fa]['era'])
+        e['a'] = st; E[('parent', st, ch)] = e
+        if k in NOTE: NOTE[('parent', st, ch)] = NOTE.pop(k)
+        n_split += 1
+print('name-only fathers split:', n_split)
 # 14. שמות נוספים וכינויים: מהמפתח לסדר הדורות ("בעל ספר...", "חבר ספר..."), מדמויות שאוחדו, ומי הוא מי בסדר הדורות
 def sh_ref(line): return ((ACH_ORDER['SH'], 0, line, 0), SHB, AV.place('SH', line), '#' + str(line), None)
 pid_by = {}
