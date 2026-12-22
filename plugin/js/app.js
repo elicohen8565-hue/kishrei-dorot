@@ -247,32 +247,61 @@
     return out;
   }
 
-  // שמות נוספים: כל שם נפתח למקורות שלו אצל הראשונים והאחרונים
+  // השם שבכותרת, ומתחתיו "נקרא גם" ו"כינויים". שם שבסוגריים שאינו תיאור קרבה (כמו "אביו של") הוא שם נוסף
+  var REL_PAREN = /אבי|אחי|אחות|בן |בת |חתן|תלמיד|רבו|נכד|זקנו|בעלה|אשת|של |אמורא בשם|ה"א|ד"א/;
+  function splitName(n) {
+    var m = /^(.*?)\s*\(([^()]+)\)\s*$/.exec(n);
+    if (!m || REL_PAREN.test(m[2]) || !(/^(?:רבי|רבנו|רבינו|רב|מר|דון) /.test(m[2]) || isKinuy(m[2]))) return { main: n, extra: null };
+    return { main: m[1], extra: m[2] };
+  }
+  function isKinuy(n) { return /^בעל /.test(n) || /^ה?[א-ת']*"[א-ת]$/.test(n) || /^(?:ה|המהר|מהר)[א-ת]*"[א-ת]/.test(n); }
   function renderAka(F) {
+    var sp = splitName(F.name);
+    el.focusName.textContent = sp.main;
     el.focusAka.innerHTML = '';
-    el.focusAka.hidden = !F.aka.length;
-    F.aka.forEach(function (a) {
-      var d = document.createElement('details'); d.className = 'aka';
-      var s = document.createElement('summary');
-      s.appendChild(document.createTextNode('נקרא גם '));
-      var b = document.createElement('b'); b.textContent = a.name; s.appendChild(b);
-      d.appendChild(s);
+    var items = [];
+    if (sp.extra) items.push({ name: sp.extra, refs: [], note: '' });
+    F.aka.forEach(function (a) { if (a.name !== sp.main) items.push(a); });
+    el.focusAka.hidden = !items.length;
+    if (!items.length) return;
+    var panel = document.createElement('div'); panel.className = 'aka-srcs'; panel.hidden = true;
+    var openBtn = null;
+    function showSrcs(a, btn) {
+      if (openBtn === btn) { panel.hidden = true; btn.setAttribute('aria-expanded', 'false'); openBtn = null; return; }
+      if (openBtn) openBtn.setAttribute('aria-expanded', 'false');
+      openBtn = btn; btn.setAttribute('aria-expanded', 'true');
+      panel.innerHTML = ''; panel.hidden = false;
       var box = document.createElement('div'); box.className = 'srcs';
       a.refs.forEach(function (r) {
         var bk = G.books[r[0]];
-        var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'src';
-        btn.textContent = bk.n + ' ' + r[1]; btn.title = 'פתיחה בספר';
-        btn.addEventListener('click', function () {
-          btn.disabled = true;
-          openSource(bk, r[1], r[2]).then(function (ok) { btn.disabled = false; if (!ok) toast('לא מצאתי את "' + bk.n + ' ' + r[1] + '" בספרייה שלך.'); });
+        var b2 = document.createElement('button'); b2.type = 'button'; b2.className = 'src';
+        b2.textContent = bk.n + ' ' + r[1]; b2.title = 'פתיחה בספר';
+        b2.addEventListener('click', function () {
+          b2.disabled = true;
+          openSource(bk, r[1], r[2]).then(function (ok) { b2.disabled = false; if (!ok) toast('לא מצאתי את "' + bk.n + ' ' + r[1] + '" בספרייה שלך.'); });
         });
-        box.appendChild(btn);
+        box.appendChild(b2);
         if (r[3]) { var q = document.createElement('span'); q.className = 'src-note'; q.textContent = r[3]; box.appendChild(q); }
       });
-      d.appendChild(box);
-      if (a.note) { var n = document.createElement('p'); n.className = 'aka-note'; n.textContent = a.note; d.appendChild(n); }
-      el.focusAka.appendChild(d);
+      panel.appendChild(box);
+      if (a.note) { var n = document.createElement('p'); n.className = 'aka-note'; n.textContent = a.note; panel.appendChild(n); }
+    }
+    [['נקרא גם:', items.filter(function (a) { return !isKinuy(a.name); })], ['כינויים:', items.filter(function (a) { return isKinuy(a.name); })]].forEach(function (row) {
+      if (!row[1].length) return;
+      var line = document.createElement('div'); line.className = 'aka-row';
+      var lb = document.createElement('span'); lb.className = 'aka-label'; lb.textContent = row[0]; line.appendChild(lb);
+      row[1].forEach(function (a) {
+        var c;
+        if (a.refs.length) {
+          c = document.createElement('button'); c.type = 'button'; c.className = 'aka-chip has-src';
+          c.setAttribute('aria-expanded', 'false'); c.title = 'הצגת המקור לשם הזה';
+          c.addEventListener('click', function () { showSrcs(a, c); });
+        } else { c = document.createElement('span'); c.className = 'aka-chip'; }
+        c.textContent = a.name; line.appendChild(c);
+      });
+      el.focusAka.appendChild(line);
     });
+    el.focusAka.appendChild(panel);
   }
 
   // ---------------------------------------------------------------- ציור
@@ -614,7 +643,6 @@
     if (state.focus == null) { el.empty.hidden = false; el.focusCard.hidden = true; clear(); state.lastLayout = null; return; }
     el.empty.hidden = true; el.focusCard.hidden = false;
     var F = G.P[state.focus];
-    el.focusName.textContent = F.name;
     var eraText = bandTitle(state.focus) || G.eras[F.era] || '';
     el.focusEra.textContent = eraText;
     el.focusEra.hidden = !eraText;
@@ -1016,7 +1044,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.8';
+  var VERSION = '1.4.9';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };

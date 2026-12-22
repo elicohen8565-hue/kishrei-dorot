@@ -119,11 +119,15 @@ button { font-family: var(--font-ui); }
   border-radius: var(--radius); background: var(--color-surface-container);
 }
 .focus-actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); }
-.focus-aka { display: flex; flex-direction: column; gap: var(--space-2xs); }
-.aka summary { cursor: pointer; font-size: var(--text-body-sm); color: var(--color-on-surface-variant); padding: var(--space-2xs) 0; }
-.aka summary b { color: var(--color-on-surface); font-weight: 600; }
-.aka[open] summary { color: var(--color-primary); }
-.aka .srcs { padding-block: var(--space-2xs); }
+.focus-aka { display: flex; flex-direction: column; gap: var(--space-2xs); margin-block: var(--space-2xs); }
+.aka-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2xs); font-size: var(--text-body-sm); line-height: 1.5; }
+.aka-label { color: var(--color-on-surface-variant); font-weight: 600; margin-inline-end: var(--space-2xs); }
+.aka-chip { color: var(--color-on-surface); font: inherit; background: none; border: 0; padding: 0; }
+.aka-chip:not(:last-child)::after { content: "·"; color: var(--color-on-surface-variant); margin-inline-start: var(--space-2xs); }
+.aka-chip.has-src { cursor: pointer; text-decoration: underline; text-decoration-color: var(--color-outline-variant); text-underline-offset: 3px; }
+.aka-chip.has-src:hover, .aka-chip.has-src[aria-expanded="true"] { color: var(--color-primary); }
+.aka-chip:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.aka-srcs .srcs { padding-block: var(--space-2xs); }
 .aka-note { margin: var(--space-2xs) 0 0; font-size: var(--text-micro); color: var(--color-on-surface-variant); line-height: 1.5; }
 
 .icon-btn {

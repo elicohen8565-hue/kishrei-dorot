@@ -467,7 +467,7 @@ async function page(opts) {
   check(yit.aka.some(a => a.name === 'עמינדב' && a.refs.length >= 3 && a.refs.every(r => r[3])), 'עמינדב הוא יצהר, עם לשון רד"ק, רלב"ג ומלבי"ם');
   check(KG.search(G, 'עכר', 5)[0] === find('עכן'), 'חיפוש "עכר" מוצא את עכן');
   w.__kd.setFocus(yit.i, false);
-  check(!d.getElementById('focusAka').hidden && /נקרא גם\s*עמינדב/.test(d.getElementById('focusAka').textContent), 'בכרטיס: "נקרא גם עמינדב"');
+  check(!d.getElementById('focusAka').hidden && /נקרא גם:\s*עמינדב/.test(d.getElementById('focusAka').textContent), 'בכרטיס: "נקרא גם עמינדב"');
   const parentsOf = n => G.P.find(p => p.name === n).inn.filter(e => e.t === KG.TYPE.PARENT).map(e => G.P[e.a].name).sort();
   check(JSON.stringify(parentsOf('אסיר')) === JSON.stringify(['קרח']) && parentsOf('אסיר בן אביאסף').indexOf('אביאסף') >= 0, 'אסיר בן קרח ואסיר בן אביאסף הם שני אנשים (מצודת דוד ומלבי"ם)');
   check(parentsOf('שמוע').indexOf('זכור') < 0 && parentsOf('שמוע בן זכור').indexOf('זכור') >= 0, 'שמוע המרגל ושמוע בן דוד הם שני אנשים');
@@ -620,6 +620,19 @@ async function page(opts) {
   const bes = (h, wf) => { const A = LL8.at[pid(h)], B = LL8.at[pid(wf)]; return A && B && A.y === B.y; };
   check(bes('ינאי המלך (אלכסנדר)', 'אלכסנדרא המלכה (אשת ינאי)') && bes('בנימין', 'מחלת בת ארם (אשת בנימין)'), 'הנשים החדשות ליד בעליהן');
   d.getElementById('erasAllBtn').click();
+  // 1.4.9: השם, ומתחתיו "נקרא גם:" ו"כינויים:"
+  w.__kd.setFocus(find('הט"ז (רבי דוד הלוי)').i, true);
+  const fa = d.getElementById('focusAka');
+  check(d.getElementById('focusName').textContent === 'הט"ז', 'בכותרת: השם עצמו');
+  check(/נקרא גם:.*רבי דוד הלוי/.test(fa.textContent) && /כינויים:.*בעל הט"ז/.test(fa.textContent), 'מתחת לשם: נקרא גם וכינויים');
+  check(d.getElementById('focusName').nextElementSibling === fa, 'השמות הנוספים מיד מתחת לשם');
+  const akc = [...fa.querySelectorAll('.aka-chip.has-src')].find(c => c.textContent === 'בעל הט"ז');
+  akc.click();
+  check(!fa.querySelector('.aka-srcs').hidden && /סדר הדורות/.test(fa.querySelector('.aka-srcs').textContent), 'לחיצה על כינוי מראה את המקור');
+  w.__kd.setFocus(find('רב עינא (סבורא)').i, true);
+  check(d.getElementById('focusName').textContent === 'רב עינא (סבורא)', 'תיאור בסוגריים נשאר חלק מהשם');
+  w.__kd.setFocus(find('ברק').i, true);
+  check(/נקרא גם:.*לפידות/.test(d.getElementById('focusAka').textContent), 'ברק נקרא גם לפידות');
   console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

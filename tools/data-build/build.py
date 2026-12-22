@@ -477,6 +477,7 @@ print('later families (kore hadorot):', len(FAM.NEW), 'figures,', len(FAM.REL), 
 DMERGE = {'רבי שמואל די מדינה (המהרשד"ם)': 'רשד"ם (רבי שמואל דמדינה)', 'רבי אלחנן בר"י הזקן': 'רבנו אלחנן (בן ר"י הזקן)',
           'רבי יואל סירקס': 'הב"ח (רבי יואל סירקיש)', 'רבי דוד בעל הט"ז': 'הט"ז (רבי דוד הלוי)',
           "רבי אלי' ברבי משה": 'רבי אליהו די וידש (בעל ראשית חכמה)', 'רבי בנימין אהרן': 'רבי בנימין סלניק (בעל משאת בנימין)'}
+SOLO_OLD = dict(SOLO)
 byn = {}
 for k, v in P.items(): byn.setdefault(v['n'], []).append(k)
 for old, new_ in DMERGE.items():
@@ -503,6 +504,44 @@ for k, v in P.items():
     if v['n'].strip() == 'רבי יהודה מפרישי (ד"א תתקל"ה)' and k in SOLO:
         v['n'] = 'רבי יהודה מפרישי בר שמואל' if 'בר שמואל' in SOLO[k][3] else 'רבי יהודה מפרישי בר יצחק'
 print('merged duplicates:', len(DMERGE))
+# 14. שמות נוספים וכינויים: מהמפתח לסדר הדורות ("בעל ספר...", "חבר ספר..."), מדמויות שאוחדו, ומי הוא מי בסדר הדורות
+def sh_ref(line): return ((ACH_ORDER['SH'], 0, line, 0), SHB, AV.place('SH', line), '#' + str(line), None)
+pid_by = {}
+for k, v in P.items(): pid_by.setdefault(v['n'], []).append(k)
+def one_pid(n, ns=None):
+    c = [k for k in pid_by.get(n, []) if (ns is None or k.startswith(ns + ':')) and (k in SOLO or any(k in (e['a'], e['b']) for e in E.values()))]
+    assert len(c) == 1, ('aka person', n, c); return c[0]
+have_aka = {(a[0], a[1]) for a in AKA}
+def add_aka(pid, name, refs, note=None):
+    if (pid, name) in have_aka or name == P[pid]['n']: return 0
+    have_aka.add((pid, name)); AKA.append((pid, name, refs, note)); return 1
+n_aka = 0
+STOP = r'(?=\s+(?:[הד]"א|נפטר|מת|ועיין|עיין|ובנו|ואחיו|ותלמיד|תלמיד|חתן|בן|בר|והוא|היה|נולד|ראש|רב|אב"ד|שנת|י"א)\b|[,:.;()]|$)'
+BOOKPAT = re.compile(r'(?:בעל|מחבר|חבר) ((?:ה?ס\' |ספר )?[^\s,:.;()]+(?: [^\s,:.;()]+){0,3}?)' + STOP)
+for pid, sv in list(SOLO.items()):
+    if sv[1] != 'מפתח לסדר הדורות' or re.search(r'\(אביו של|בעל|חבר', P[pid]['n']): continue
+    q = sv[3]; line = int(sv[2][1:])
+    for m in BOOKPAT.finditer(q):
+        raw = m.group(1); b = re.sub(r"^ה?ס' |^ספר ", '', raw).strip()
+        b = re.sub(r' חבר ספרו$', '', b); tk = b.split()
+        if len(tk) > 2 and tk[-1].startswith('מ'): b = ' '.join(tk[:-1])
+        if re.match(r"ה?תוס'|על |ספרו", b): continue
+        if len(b) < 2 or b in ('ספרו', 'ספרים', 'ס', 'שו"ת', 'הרבה'): continue
+        n_aka += add_aka(pid, 'בעל ' + ('ספר ' + b if b != raw or m.group(0).startswith(('חבר', 'מחבר')) else b), [sh_ref(line)])
+for old, new_ in DMERGE.items():
+    o = byn[old][0]; n_ = one_pid(new_)
+    if o in SOLO_OLD: n_aka += add_aka(n_, old, [sh_ref(int(SOLO_OLD[o][2][1:]))])
+IDS = [  # (דמות, שם נוסף, לשון סדר הדורות, הערה)
+    ('עתניאל', 'יעבץ', 'הוא עתניאל הוא יעבץ ומה שמו יהודה אחי שמעון', 'תמורה טז, א. יעבץ נזכר גם כדמות בדברי הימים'),
+    ('ברק', 'לפידות', 'וג\' שמות יש לו: ברק, מיכאל, לפידות', 'תנא דבי אליהו פרק ט'),
+    ('ברק', 'מיכאל', 'וג\' שמות יש לו: ברק, מיכאל, לפידות', 'תנא דבי אליהו פרק ט'),
+    ('שם', 'מלכי צדק', 'שם י"א הוא מלכי צדק', 'יש אומרים'),
+    ('מעכה בת אבישלום', 'מיכיהו בת אוריאל', 'ושם אמו מיכיהו בת אוריאל ב\' שמות היו לה', 'דברי הימים ב יג, ב. ורש"י כתב שמעכה היה שם כינוי'),
+]
+for who, alias, q, note in IDS:
+    h = AV.find('SH', q); assert h, ('aka quote', q)
+    n_aka += add_aka(one_pid(who, 'T'), alias, [sh_ref(h[0])], note)
+print('more names (aka):', n_aka)
 # ---------- output ----------
 used = set(SOLO)
 for e in E.values(): used.add(e['a']); used.add(e['b'])
