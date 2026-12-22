@@ -236,7 +236,7 @@ import ach2_curated as ACH2
 ACH = ACH + ACH2.REL
 for _n, _e in ACH2.PER.items(): ACH_PER.setdefault(_n, _e)
 import ach_verify as AV
-ACH_ORDER = {'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'MZ': 8.95, 'SB': 9, 'YY': 9.5}
+ACH_ORDER = {'SO': 3.5, 'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'MZ': 8.95, 'SZ': 8.96, 'PF': 8.97, 'SB': 9, 'YY': 9.5}
 def ach_pid(n):
     if n in ACH_EXIST:
         pid = ACH_EXIST[n]

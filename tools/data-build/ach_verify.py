@@ -9,6 +9,9 @@ SRC = {
     'SB':  ('שבחי הבעש"ט', 'שבחי הבעש"ט', 'שבחי הבעשט', 'שבחי הבעשט.txt'),
     'SG':  ('שם הגדולים', 'שם הגדולים, מערכת ספרים', 'שם הגדולים, מערכת ספרים', 'שם הגדולים, מערכת ספרים.txt'),
     'MZ':  ('שם הגדולים', 'הגהות מנחם ציון', 'הגהות מנחם ציון', 'הגהות מנחם ציון.txt'),
+    'PF':  ('שם הגדולים', 'קונטרס פליטת ספרים', 'קונטרס פליטת ספרים', 'קונטרס פליטת ספרים.txt'),
+    'SZ':  ('שם הגדולים', 'הגהות שארית ציון', 'הגהות שארית ציון', 'הגהות שארית ציון.txt'),
+    'SO':  ('סדר עולם', 'ברייתא דסדר עולם רבה', 'סדר עולם רבה', 'ברייתא דסדר עולם רבה.txt'),
     'YY':  ('ילקוט יוסף', 'קיצור שולחן ערוך ילקוט יוסף', 'ילקוט יוסף קיצור שולחן ערוך', 'ילקוט יוסף קיצור שולחן ערוך.txt'),
 }
 def norm(s):
@@ -65,7 +68,7 @@ def place(src, i):
             m2 = re.match(r'<h2>\s*(.*?)\s*</h2>', L[j])
             if m2: maa = m2.group(1); break
         return ', '.join(x for x in (maa, sec) if x) or 'שם הגדולים'
-    if src == 'MZ':
+    if src in ('MZ', 'PF'):
         sec = maa = None
         for j in range(i, -1, -1):
             if sec is None:
@@ -73,7 +76,17 @@ def place(src, i):
                 if m: sec = m.group(1)
             m2 = re.match(r'<h2>\s*(.*?)\s*</h2>', L[j])
             if m2: maa = m2.group(1); break
-        return ', '.join(x for x in (maa, sec) if x) or 'הגהות מנחם ציון'
+        return ', '.join(x for x in (maa, sec) if x) or SRC[src][1]
+    if src == 'SZ':
+        for j in range(i, -1, -1):
+            m = re.match(r'<h2>\s*(.*?)\s*</h2>', L[j])
+            if m: return m.group(1)
+        return 'הגהות שארית ציון'
+    if src == 'SO':
+        for j in range(i, -1, -1):
+            m = re.match(r'<h2>\s*(.*?)\s*</h2>', L[j])
+            if m: return m.group(1).replace('ברייתא דסדר עולם רבה ', '')
+        return 'סדר עולם'
     if src == 'YY':
         for j in range(i, -1, -1):
             m = re.match(r'<h4>\s*(.*?)\s*</h4>', L[j])
