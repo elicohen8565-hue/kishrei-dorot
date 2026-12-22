@@ -199,14 +199,15 @@ def add_bands(data):
                 for i in (e[1], e[2]):
                     if era[i] == 'תנ"ך': ket.add(i)
     for i, b in best.items(): band[i] = BI[b]
-    # אחים ובני זוג באותה תקופה (מסומן כמשוער)
+    # אחים ובני זוג באותה תקופה (בן זוג: ודאי; אח: משוער)
     for _ in range(3):
-        for e in data['edges']:
+        for e in sorted(data['edges'], key=lambda e: T[e[0]] != 'spouse'):
             if T[e[0]] not in ('sibling', 'spouse'): continue
             a, b = e[1], e[2]
             for x, y in ((a, b), (b, a)):
                 if band[x] is not None and band[y] is None and era[y] == 'תנ"ך':
-                    band[y] = band[x]; how[y] = 1
+                    # אשה שהמקור אומר שהיא אשת פלוני: התקופה שלה היא של בעלה, בלי ספק. אח או אחות: משוער
+                    band[y] = band[x]; how[y] = 0 if T[e[0]] == 'spouse' else 1
     # שיוך מפורש
     for nm, (b, why) in FORCE.items():
         i = name2i.get(nm)

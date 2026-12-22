@@ -633,6 +633,13 @@ async function page(opts) {
   check(d.getElementById('focusName').textContent === 'רב עינא (סבורא)', 'תיאור בסוגריים נשאר חלק מהשם');
   w.__kd.setFocus(find('ברק').i, true);
   check(/נקרא גם:.*לפידות/.test(d.getElementById('focusAka').textContent), 'ברק נקרא גם לפידות');
+  // 1.4.10: כל תקופה רחבה עד הדמות האחרונה שבה; אשת פלוני בלי מסגרת מקווקוות; הקו מהתקופה הקודמת לא עובר על הכותרת
+  const LB = w.__kd.erasLayout();
+  const bx = {}; LB.boxes.forEach(b => bx[b.band] = b);
+  check(LB.nodes.every(n => !bx[n.band] || (n.x - n.w / 2 >= bx[n.band].x0 && n.x + n.w / 2 <= bx[n.band].x1)), 'כל הדמויות בתוך הרצועה של התקופה שלהן');
+  check(LB.heads.every(h => { const b = bx[h.band.i]; return !b || Math.abs(h.x - (b.x1 - 28)) < 1; }), 'הכותרת בקצה הרצועה');
+  check(DATA.bandHow[pid('פלילה (אשת תרח)')] === 0 && DATA.bandHow[pid('עידית (אשת לוט)')] === 0, 'אשת פלוני: התקופה של בעלה, בלי ספק');
+  check(LB.treeLinks.filter(l => l.a.band !== l.b.band).every(l => { const b = bx[l.b.band]; return l.b.y - LB.NODE_H / 2 - 12 > b.top + 70; }), 'קו מהתקופה הקודמת עובר מתחת לכותרת');
   console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

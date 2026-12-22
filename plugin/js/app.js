@@ -435,7 +435,7 @@
     var frag = document.createDocumentFragment();
     // רקע הרצועות
     L.boxes.forEach(function (b, k) {
-      frag.appendChild(svg('rect', { x: -L.HALF, y: b.top, width: 2 * L.HALF, height: b.h, rx: 22, 'class': 'band-box' + (k % 2 ? ' is-alt' : '') }));
+      frag.appendChild(svg('rect', { x: b.x0, y: b.top, width: b.x1 - b.x0, height: b.h, rx: 22, 'class': 'band-box' + (k % 2 ? ' is-alt' : '') }));
     });
     // שלשלת הקבלה: קו עבה מדור לדור
     var nextSpine = {};
@@ -456,6 +456,8 @@
     L.treeLinks.forEach(function (lk) {
       var A = lk.a, B = lk.b, e = lk.e;
       var y1 = A.y + H / 2, y2 = B.y - H / 2, mid = y2 - Math.min(30, (y2 - y1) / 2) + (lk.lane || 0) * 9;
+      // קו שבא מהתקופה הקודמת: הפינה צמודה לשורה, מתחת לכותרת התקופה
+      if (A.band != null && B.band != null && A.band !== B.band) mid = y2 - 12 - (lk.lane || 0) * 4;
       var d = Math.abs(A.x - B.x) < 1 ? 'M' + A.x + ' ' + y1 + ' V' + y2 : 'M' + A.x + ' ' + y1 + ' V' + mid + ' H' + B.x + ' V' + y2;
       var g = svg('g', { 'class': 'link tree-link', 'data-a': A.p != null ? A.p : '', 'data-b': B.p != null ? B.p : '' });
       g.appendChild(svg('path', { d: d, 'class': e ? lineClass(e) : 'ln ln-neutral ln-soft' }));
@@ -1044,7 +1046,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.9';
+  var VERSION = '1.4.10';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };

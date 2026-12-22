@@ -184,7 +184,7 @@
       if (!B.count) return;
       var top = y;
       heads.push({ band: B, y: top + 38, top: top });
-      var y0 = top + 92, yy = y0;
+      var y0 = top + 112, yy = y0;  // מרווח מתחת לכותרת, כדי שקו שבא מהתקופה הקודמת לא יעבור על הכותרת
       var spineCont = B.i < M.lastSpineBand;
       if (B.groups) {
         B.groups.forEach(function (gp, gi) {
@@ -346,8 +346,13 @@
 
     // הרוחב לפי מה שנפתח
     nodes.forEach(function (n) { HALF = Math.max(HALF, Math.abs(n.x) + n.w / 2 + 36); });
-    heads.forEach(function (h) { h.x = BASE_HALF - 28; });
-    subs.forEach(function (s) { if (s.xr) s.x = BASE_HALF - 36; });
+    // כל רצועה (תקופה) רחבה עד הדמות האחרונה שבה, והכותרת בקצה שלה
+    var ext = {};
+    boxes.forEach(function (b) { ext[b.band] = { x0: -BASE_HALF, x1: BASE_HALF }; });
+    nodes.forEach(function (n) { var E = ext[n.band]; if (!E) return; E.x0 = Math.min(E.x0, n.x - n.w / 2 - 36); E.x1 = Math.max(E.x1, n.x + n.w / 2 + 36); });
+    boxes.forEach(function (b) { b.x0 = ext[b.band].x0; b.x1 = ext[b.band].x1; });
+    heads.forEach(function (h) { var E = ext[h.band.i]; h.x = (E ? E.x1 : BASE_HALF) - 28; });
+    subs.forEach(function (s) { var E = ext[s.band]; if (s.xr) s.x = (E ? E.x1 : BASE_HALF) - 36; });
     return { nodes: nodes, at: at, heads: heads, subs: subs, boxes: boxes, spineLinks: spineLinks, treeLinks: treeLinks, spouseLinks: spouseLinks,
       box: { x: -HALF, y: 0, w: 2 * HALF, h: Math.max(0, y - BAND_GAP) }, NODE_H: NODE_H, HALF: HALF, VIEW_HALF: BASE_HALF, ROW_GAP: ROW_GAP };
   }
