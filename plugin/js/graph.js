@@ -362,7 +362,7 @@
     function suf(m, f) { return of ? f : m; }
     switch (e.t) {
       case TYPE.PARENT: return isA ? (nf ? suf('אמו', 'אמה') : suf('אביו', 'אביה')) : (nf ? suf('בתו', 'בתה') : suf('בנו', 'בנה'));
-      case TYPE.SPOUSE: return nf ? 'אשתו' : 'בעלה';
+      case TYPE.SPOUSE: return nf ? (/p/.test(e.f) ? 'פילגשו' : 'אשתו') : 'בעלה';
       case TYPE.SIBLING: return nf ? suf('אחותו', 'אחותה') : suf('אחיו', 'אחיה');
       case TYPE.INLAW: return isA ? (nf ? suf('חמותו', 'חמותה') : suf('חמיו', 'חמיה')) : (nf ? suf('כלתו', 'כלתה') : suf('חתנו', 'חתנה'));
       case TYPE.UNCLE: return isA ? 'אחי אמו' : 'בן אחותו';
@@ -394,7 +394,7 @@
       case TYPE.SIBLING: return a + ' ו' + b + ' — ' + (A.fem && B.fem ? 'אחיות' : 'אחים');
       case TYPE.INLAW: return a + ' — ' + gw(A.fem, gw(B.fem, 'חמיו', 'חמיה'), gw(B.fem, 'חמותו', 'חמותה')) + ' של ' + b;
       case TYPE.UNCLE: return b + ' — בן אחותו של ' + a;
-      case TYPE.SPOUSE: return b + ' — אשתו של ' + a;
+      case TYPE.SPOUSE: return b + (/p/.test(e.f) ? ' — פילגשו של ' : ' — אשתו של ') + a;
       case TYPE.GILGUL: return b + ' — גלגולו של ' + a;
       case TYPE.IBBUR: return 'נשמת ' + a + ' נתעברה ב' + b + ' (עיבור)';
       case TYPE.NITZOTZ: return 'ב' + b + ' יש ניצוץ מנשמת ' + a;
@@ -410,6 +410,7 @@
     if (/n/.test(e.f)) out.push({ kind: 'warn', text: 'לפי צורת השם ("בר", "בריה ד"). בשם נפוץ ייתכן שהכוונה לחכם אחר בשם זה' });
     if (/s/.test(e.f)) out.push({ kind: 'warn', text: 'ישב לפניו ("יתיב קמיה"). בדרך כלל כתלמיד, אבל לפעמים כחבר או בדין' });
     if (/q/.test(e.f)) out.push({ kind: 'info', text: 'אמר דברים בשמו ' + e.n + ' פעמים. זה מעיד על קבלה ממנו, לא בהכרח שהיה תלמידו' });
+    if (/p/.test(e.f)) out.push({ kind: 'info', text: 'פילגש: "נשים בכתבה, פילגשים בלא כתבה" (רש"י, בראשית כה, ו)' });
     if (/u/.test(e.f)) out.push({ kind: 'info', text: 'שינוי שעשית בעצמך. הוא נשמר רק אצלך' });
     if (/d/.test(e.f)) out.push({ kind: 'doubt', text: soul ? 'בספק: בלשון המחבר יש ספק ("כמדומה"), או שהלשון אינה מפרטת מי במי' : 'בספק: במקור יש נוסח אחר ("ואמרי לה") או שהמחבר הסתפק' });
     return out;

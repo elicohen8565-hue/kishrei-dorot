@@ -663,6 +663,22 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.39: פילגש
+  {
+    const sp = (a, b) => G.E.find(e => e.t === KG.TYPE.SPOUSE && G.P[e.a].name === a && G.P[e.b].name === b);
+    const hagar = sp('אברהם', 'הגר');
+    check(!!hagar && /p/.test(hagar.f), 'הגר מסומנת פילגש של אברהם');
+    check(!!hagar && hagar.refs.some(r => /רש"י על בראשית/.test(DATA.books[r[0]].n)), 'מקור הפילגש של הגר: רש"י');
+    check(!!hagar && KG.kinWord(G, hagar, hagar.b) === 'פילגשו', 'הגר נקראת "פילגשו" אצל אברהם');
+    check(!!hagar && KG.relationText(G, hagar) === 'הגר — פילגשו של אברהם', 'נוסח הקשר: פילגשו של אברהם');
+    check(!!hagar && KG.flagNotes(hagar).some(n => /בלא כתבה/.test(n.text)), 'הסבר קצר מה היא פילגש');
+    check(/p/.test((sp('אברהם', 'קטורה') || {}).f), 'קטורה פילגש אברהם');
+    check(/p/.test((sp('שאול', 'רצפה') || {}).f), 'רצפה פילגש שאול');
+    check(/p/.test((sp('מנשה', 'פילגשו הארמיה של מנשה') || {}).f), 'פילגשו הארמיה של מנשה');
+    const lea = sp('יעקב', 'לאה');
+    check(!!lea && !/p/.test(lea.f) && KG.kinWord(G, lea, lea.b) === 'אשתו', 'לאה נשארת "אשתו"');
+    check(G.E.filter(e => /p/.test(e.f)).every(e => e.t === KG.TYPE.SPOUSE), 'סימון פילגש רק על קשר נישואין');
+  }
   // 1.4.38: גלילה חלקה, ציור רק של מה שבמסך, וחלון הסבר על סימן השאלה
   {
     const d = w.document;

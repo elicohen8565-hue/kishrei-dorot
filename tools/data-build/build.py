@@ -291,9 +291,11 @@ for t, a, b, bk, c, v, words, note in TFULL:
     assert all(w in s_ for w in words), ('tanach words', t, a, b, bk, c, v, words)
     bk2 = OTZ_TAN.get(bk, bk)
     bid = book_id('תנ"ך', bk2, bk2)
-    ref = ((1, TNI.get(bk2, 99), c, v), bid, f'{gem(c)}, {gem(v)}', f'{gem(c)}:{gem(v)}', note or None)
+    ref = ((1, TNI.get(bk2, 99), c, v), bid, f'{gem(c)}, {gem(v)}', f'{gem(c)}:{gem(v)}', ('"' + ' … '.join(words) + '"') if note == 'פילגש' else (note or None))
     INV = {'זבולון': 'זבלון', 'עובד': 'עבד'}
-    edge(t, person('T', INV.get(a, a), 'תנ"ך'), person('T', INV.get(b, b), 'תנ"ך'), 'x', [ref]); tn += 1
+    pa_, pb_ = person('T', INV.get(a, a), 'תנ"ך'), person('T', INV.get(b, b), 'תנ"ך')
+    edge(t, pa_, pb_, 'x', [ref]); tn += 1
+    if t == 'spouse' and note == 'פילגש': E[(t, pa_, pb_)]['f'].add('p')
 print('tanach verse by verse:', tn, 'relations')
 # 10. ראשונים ואחרונים על התנ"ך (com_curated): כל ציטוט נבדק מול לשון המפרש בספרייה, וכל פסוק מול לשון הפסוק
 import com_curated as CC, com_lib as CL
