@@ -48,7 +48,8 @@
             <button type="button" role="radio" data-branches="all" aria-checked="false">כל הענפים</button>
           </div>
           <ol class="toc" id="erasToc"></ol>
-          <div class="eras-legend">
+          <button type="button" class="fold-btn fold-sub" data-fold-target="erasLegend" aria-expanded="true">הסבר על התצוגה</button>
+          <div class="eras-legend" id="erasLegend">
             <p><span class="lg-spine" aria-hidden="true"></span>באמצע, בכרטיסים הצבועים: שלשלת הקבלה. עשרה דורות מאדם ועד נח ועשרה מנח ועד אברהם (אבות ה, ב), משם עד משה, וממשה עד רב אשי לפי ארבעים הדורות שמונה הרמב"ם.</p>
             <p><span class="lg-chip" aria-hidden="true"></span>כל תקופה מצוירת כעץ משפחה: הבנים יחד מתחת לאביהם, התלמידים מתחת לרבם, והאשה ליד בעלה. ענפים קטנים פתוחים מעצמם, והכפתור שמתחת לכרטיס (+ ומספר) פותח ענף גדול. הכפתור "הצג את כולם" למעלה פותח את כל הענפים בבת אחת. דמות מהתנ"ך שייכת לתקופה שבה הקשר שלה כתוב לראשונה בסדר הסיפור, ומי שנזכר רק ביוחסין שבדברי הימים מסודר לפי השבט.</p>
             <p><span class="lg-chip lg-guess" aria-hidden="true"></span>מסגרת מקווקוות: התקופה לא כתובה, ונקבעה לפי אחיו, אביו או רבו. אשה שכתוב שהיא אשת פלוני שייכת לתקופה של בעלה, בלי ספק.</p>
@@ -107,8 +108,8 @@
           </div>
         </section>
 
-        <section class="side-sec legend" aria-labelledby="legendTitle">
-          <h2 class="sec-title" id="legendTitle">איך לקרוא את האילן</h2>
+        <section class="side-sec legend collapsible" data-fold="legend" aria-labelledby="legendTitle">
+          <h2 class="sec-title" id="legendTitle"><button type="button" class="fold-btn" aria-expanded="true">איך לקרוא את האילן</button></h2>
           <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-neutral"/></svg><span><b>קו רציף</b> הקשר כתוב במפורש במקור</span></div>
           <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-neutral ln-soft"/></svg><span><b>קו מקווקו</b> הקשר מובן מצורת השם ("רבה בר רב הונא"), או שיש בו ספק</span></div>
           <div class="lg-row"><svg viewBox="0 0 44 12" aria-hidden="true"><path d="M2 6h40" class="ln ln-quo"/></svg><span><b>קו מנוקד</b> אמר דברים בשמו</span></div>
@@ -119,7 +120,7 @@
             <span><i class="sw sw-soul"></i>גלגול, עיבור, ניצוץ ושורש נשמה</span>
             <span><i class="sw sw-quo"></i>אמר בשם</span>
           </div>
-          <div class="lg-row"><span class="lg-badge" aria-hidden="true">?</span><span>יש ספק בקשר, וההסבר בבועת המקורות</span></div>
+          <div class="lg-row"><span class="lg-badge" aria-hidden="true">?</span><span>יש ספק בקשר. מעבר עם העכבר על סימן השאלה מסביר מה הספק, ולחיצה מראה את המקורות</span></div>
           <div class="lg-row"><span class="lg-dots" aria-hidden="true"><i></i><i></i><i></i></span><span>מעבר עם העכבר מראה את המקורות. לחיצה על מקור פותחת אותו בספר</span></div>
           <div class="lg-row"><span class="lg-click" aria-hidden="true"></span><span>לחיצה על שם מעבירה את האילן אליו</span></div>
           <div class="lg-row"><span class="lg-pad" aria-hidden="true"><svg viewBox="0 0 44 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><rect x="8" y="1.5" width="28" height="15" rx="2.5"/><path d="M19 6v6M25 6v6"/></svg></span><span><b>במשטח המגע</b> שתי אצבעות גוללות. צביטה, או Ctrl עם גלגלת, מגדילה ומקטינה</span></div>
@@ -149,9 +150,10 @@
             <span id="erasAllText">הצג את כולם</span>
           </button>
           <div class="zoom" role="group" aria-label="הגדלה">
-            <button type="button" class="icon-btn" id="zoomIn" title="הגדלה" aria-label="הגדלה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
-            <button type="button" class="icon-btn" id="zoomOut" title="הקטנה" aria-label="הקטנה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-            <button type="button" class="icon-btn" id="zoomFit" title="התאמה למסך" aria-label="התאמה למסך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+            <button type="button" class="icon-btn" id="zoomIn" title="הגדלה (+)" aria-label="הגדלה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+            <button type="button" class="icon-btn" id="zoomOut" title="הקטנה (-)" aria-label="הקטנה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
+            <button type="button" class="zoom-pct" id="zoomPct" title="חזרה לגודל רגיל (0)" aria-label="גודל התצוגה. לחיצה מחזירה לגודל רגיל">100%</button>
+            <button type="button" class="icon-btn" id="zoomFit" title="התאמה למסך (Home)" aria-label="התאמה למסך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
           </div>
           <div class="empty" id="empty">
             <h2 class="empty-title">אילן הדורות</h2>
@@ -213,6 +215,7 @@
       <datalist id="editNames"></datalist>
     </div>
   </div>
+  <div class="tip" id="tip" role="tooltip" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
 
   <script src="js/theme.js"></script>

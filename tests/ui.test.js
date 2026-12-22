@@ -291,9 +291,12 @@ async function page(opts) {
   check(!bub.hidden && bub.querySelector('.rel-res.is-doubt') && /מועד קטן/.test(bub.textContent), 'לחיצה על סימן השאלה פותחת את ההסבר');
   check(d.getElementById('focusName').textContent === 'איסי', 'לחיצה על סימן השאלה לא מעבירה את האילן');
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
-  badge.dispatchEvent(new w.MouseEvent('mouseenter', { bubbles: false }));
+  badge.dispatchEvent(new w.MouseEvent('pointerenter', { bubbles: false }));
   await new Promise(r => setTimeout(r, 260));
-  check(!bub.hidden, 'מעבר עכבר על סימן השאלה פותח את הבועה');
+  const tipEl = d.getElementById('tip');
+  check(!tipEl.hidden && /למה יש ספק/.test(tipEl.textContent) && /מועד קטן/.test(tipEl.textContent), 'מעבר עכבר על סימן השאלה פותח חלון הסבר על הספק');
+  badge.dispatchEvent(new w.MouseEvent('pointerleave', { bubbles: false }));
+  check(tipEl.hidden, 'יציאה מסימן השאלה סוגרת את חלון ההסבר');
   d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape' }));
   // תיקונים
   calls.length = 0;
@@ -659,6 +662,21 @@ async function page(opts) {
     check(!DATA.persons.some((p, i) => p[0].includes(' (אביו של ') && !deg.get(i)), 'אין אב מצורת השם בלי שום קשר');
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
+  }
+  // 1.4.38: גלילה חלקה, ציור רק של מה שבמסך, וחלון הסבר על סימן השאלה
+  {
+    const d = w.document;
+    d.querySelector('[data-mode=eras]').click();
+    const tiles = d.querySelectorAll('#nodes > g.tile').length;
+    check(tiles > 10, 'בכל הדורות הכרטיסים מחולקים לאריחים');
+    const vy = w.__kd.state.view.y;
+    d.getElementById('canvas').dispatchEvent(new w.WheelEvent('wheel', { deltaY: 30, bubbles: true, cancelable: true }));
+    check(w.__kd.state.view.y === vy - 30, 'בכל הדורות הגלגלת גוללת');
+    check(!!d.getElementById('zoomPct') && /%$/.test(d.getElementById('zoomPct').textContent), 'אחוז ההגדלה מוצג');
+    const bd = d.querySelector('.badge');
+    if (bd) { bd.dispatchEvent(new w.FocusEvent('focus')); check(!d.getElementById('tip').hidden && /למה יש ספק/.test(d.getElementById('tip').textContent), 'סימן השאלה מראה חלון הסבר'); bd.dispatchEvent(new w.FocusEvent('blur')); }
+    else check(false, 'יש סימן שאלה בתצוגה');
+    d.querySelector('[data-mode=person]').click();
   }
   // 1.4.37: רבנו פרץ בעל התוספות נפרד מרבנו פרץ הכהן, ואבי אמו של הסמ"ג
   check(!!famE('רבנו יחיאל מפריז', 'רבנו פרץ (הר"ף, בעל התוספות)', 1) && !famE('רבנו יחיאל מפריז', 'רבנו פרץ הכהן', 1), 'רבנו פרץ בעל התוספות אינו רבו של הריב"ש');

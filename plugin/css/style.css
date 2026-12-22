@@ -536,3 +536,53 @@ body.mode-eras .person-only { display: none !important; }
 .eras-all-btn svg { width: 18px; height: 18px; }
 .eras-all-btn[aria-pressed="true"] { color: var(--color-primary); background: var(--surface-card); border: 1px solid var(--color-outline-variant); }
 .eras-all-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+
+/* בזמן גלילה וזום: בלי צללים, בלי מעברים ובלי הדגשה בעכבר, כדי שהתנועה תהיה חלקה */
+.canvas.is-moving .node-box { filter: none; transition: none; }
+.canvas.is-moving .node, .canvas.is-moving .link, .canvas.is-moving .dots { pointer-events: none; }
+.canvas.is-far .node-name, .canvas.is-far .node-role, .canvas.is-far .dots, .canvas.is-far .gen-badge-t { display: none; }
+
+/* מעבר רך כשעוברים לדמות אחרת */
+#viewport { transition: opacity 180ms ease; }
+#svg.is-enter #viewport { opacity: 0; transition: none; }
+body.mode-eras #viewport { transition: none; }
+
+/* אחוז ההגדלה */
+.zoom-pct {
+  font: inherit; font-size: var(--text-micro); font-weight: 600; color: var(--color-on-surface-variant);
+  background: none; border: 0; border-radius: calc(var(--radius) - 2px); padding: 4px 0; min-width: 40px; cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-pct:hover { background: color-mix(in srgb, var(--color-on-surface) 8%, transparent); color: var(--color-on-surface); }
+.zoom-pct:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+
+/* קטעים מתקפלים בלוח */
+.fold-btn {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px; width: 100%; text-align: start;
+}
+.fold-btn::after {
+  content: ''; width: 7px; height: 7px; margin-inline-start: auto; border-inline-end: 2px solid currentColor; border-block-end: 2px solid currentColor;
+  transform: rotate(45deg); transition: transform 160ms ease; opacity: 0.6;
+}
+.fold-btn[aria-expanded="false"]::after { transform: rotate(-45deg); }
+.fold-btn:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; border-radius: var(--radius); }
+.fold-sub { font-size: var(--text-meta); color: var(--color-on-surface-variant); margin-block: var(--space-2xs); }
+.collapsible.is-folded > :not(.sec-title) { display: none; }
+
+/* חלון ההסבר של סימן השאלה */
+.tip {
+  position: fixed; z-index: 60; max-width: 300px; padding: 10px 12px;
+  background: var(--surface-card); color: var(--color-on-surface);
+  border: 1px solid var(--surface-warning); border-radius: var(--radius);
+  box-shadow: var(--shadow-floating); pointer-events: none;
+  font-size: var(--text-meta); line-height: 1.5;
+  animation: kd-tip-in 120ms ease-out;
+}
+.tip p { margin: 0; }
+.tip-title { font-weight: 700; color: var(--surface-on-warning-container); margin-block-end: 4px !important; }
+.tip-rel { font-weight: 600; margin-block-start: 6px !important; }
+.tip-why { color: var(--color-on-surface-variant); }
+.tip-foot { margin-block-start: 8px !important; font-size: var(--text-micro); color: var(--color-on-surface-variant); opacity: 0.85; }
+@keyframes kd-tip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+.lg-badge { cursor: help; }

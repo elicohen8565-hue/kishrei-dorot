@@ -65,7 +65,7 @@
      'bubbleTitle', 'bubbleBody', 'bubbleFocus', 'toast', 'fixPersonBtn', 'fixDlg', 'fixForm', 'fixAbout', 'fixText', 'fixSrc', 'fixCancel',
      'fixCount', 'fixEmpty', 'fixList', 'fixRepo', 'fixSend', 'fixReport', 'editPersonBtn', 'addPersonBtn', 'editDlg', 'editTitle', 'editName', 'editRename',
      'editRelType', 'editRelName', 'editRelFem', 'editRelSrc', 'editRelAdd', 'editRels', 'editDelPerson', 'editClose', 'editNames', 'editNewBox',
-     'editNewName', 'editNewFem', 'editNewAdd', 'editMain', 'erasToc', 'eraNow'].forEach(function (id) { el[id] = $(id); });
+     'editNewName', 'editNewFem', 'editNewAdd', 'editMain', 'erasToc', 'eraNow', 'zoomPct', 'tip'].forEach(function (id) { el[id] = $(id); });
 
     var nPeople = G.P.length, nEdges = G.E.length;
     var nRefs = G.E.reduce(function (s, e) { return s + e.n; }, 0);
@@ -85,7 +85,7 @@
       eb.addEventListener('click', function () { setMode('eras'); save(); });
       el.quick.parentNode.appendChild(eb);
     }
-    bindSearch(); bindFilters(); bindCanvas(); bindBubble(); bindEdits(); bindModes();
+    bindSearch(); bindFilters(); bindFolds(); bindCanvas(); bindBubble(); bindEdits(); bindModes();
     var fixesLoaded = bindFixes();
     el.backBtn.addEventListener('click', goBack);
     el.focusEra.addEventListener('click', function () { if (state.focus != null) showInEras(state.focus); });
@@ -378,6 +378,7 @@
     return short + ' ' + r[1];
   }
   function buildToc() {
+    eraNowBand = -2;
     el.erasToc.innerHTML = '';
     ER.bands.forEach(function (B) {
       if (!B.count) return;
@@ -428,6 +429,7 @@
     return 'M' + top.x + ' ' + y1 + ' C' + top.x + ' ' + my + ' ' + bot.x + ' ' + (y2 - Math.min(36, (y2 - y1) / 2)) + ' ' + bot.x + ' ' + y2;
   }
   function renderEras(keep) {
+    eraNowBand = -2;
     el.bubble.hidden = true; el.empty.hidden = true;
     var L = erasLayout(); state.lastLayout = null;
     clear();
@@ -537,6 +539,7 @@
       nf.appendChild(g);
     });
     el.nodes.appendChild(nf);
+    buildCull();
     if (keep === 'view') applyView();
     else if (state.erasView && !keep) { state.view.x = state.erasView.x; state.view.y = state.erasView.y; state.view.k = state.erasView.k; fitEras(true); }
     else fitEras(!!keep);
@@ -568,7 +571,7 @@
         qg.appendChild(svg('circle', { cx: bx, cy: by, r: 13, 'class': 'badge-hit' }));
         qg.appendChild(svg('circle', { cx: bx, cy: by, r: 8.5, 'class': 'badge-doubt' }));
         var q = svg('text', { x: bx, y: by + 4, 'text-anchor': 'middle', 'class': 'badge-doubt-text' }); q.textContent = '?'; qg.appendChild(q);
-        g.appendChild(qg); bindBubbleAnchor(qg, bn);
+        g.appendChild(qg); bindDoubtTip(qg, bn);
       }
       var dg = svg('g', { 'class': 'dots', tabindex: '0', role: 'button', 'aria-label': 'מקורות: ' + p.name });
       var dx = x0 + 18, dy = n.y;
@@ -618,22 +621,26 @@
   }
   function scrollToBand(bi) {
     var b = ERL && ERL.boxes.filter(function (x) { return x.band === bi; })[0]; if (!b) return;
+    stopGlide();
     var v = state.view, from = v.y, to = 16 - b.top * v.k, t0 = 0;
     if (typeof requestAnimationFrame !== 'function') { v.y = to; applyView(); return; }
     function step(ts) {
       if (!t0) t0 = ts;
       var q = Math.min(1, (ts - t0) / 320), e = 1 - Math.pow(1 - q, 3);
-      v.y = from + (to - from) * e; applyView();
+      v.y = from + (to - from) * e; paintView();
       if (q < 1) requestAnimationFrame(step);
     }
     requestAnimationFrame(step);
   }
+  var eraNowBand = -2;
   function syncEraNow() {
     if (state.mode !== 'eras' || !ERL) return;
-    var r = el.canvas.getBoundingClientRect(), H = r.height || 600, v = state.view;
+    var H = el.canvas.clientHeight || 600, v = state.view;
     var y = (H * 0.33 - v.y) / v.k, bi = KDEras.bandAt(ERL, y), B = ER.bands[bi];
     var top = (ERL.boxes[0] ? ERL.boxes[0].top * v.k + v.y : 0);
     el.eraNow.hidden = !B || top > 4;
+    if (bi === eraNowBand) return;
+    eraNowBand = bi;
     if (B) el.eraNow.textContent = B.title;
     Array.prototype.forEach.call(el.erasToc.querySelectorAll('.toc-item'), function (b) {
       b.classList.toggle('is-current', +b.getAttribute('data-band') === bi);
@@ -644,6 +651,8 @@
     el.bubble.hidden = true;
     if (state.focus == null) { el.empty.hidden = false; el.focusCard.hidden = true; clear(); state.lastLayout = null; return; }
     el.empty.hidden = true; el.focusCard.hidden = false;
+    // מעבר רך בין אילן לאילן
+    if (typeof requestAnimationFrame === 'function') { el.svg.classList.add('is-enter'); requestAnimationFrame(function () { requestAnimationFrame(function () { el.svg.classList.remove('is-enter'); }); }); }
     var F = G.P[state.focus];
     var eraText = bandTitle(state.focus) || G.eras[F.era] || '';
     el.focusEra.textContent = eraText;
@@ -709,7 +718,7 @@
     if (/u/.test(e.f)) return 'ln ln-' + k + ' ln-user';
     return 'ln ln-' + k + (k !== 'quo' && !KG.isSolid(e) ? ' ln-soft' : '');
   }
-  function clear() { el.links.innerHTML = ''; el.labels.innerHTML = ''; el.nodes.innerHTML = ''; }
+  function clear() { CULL = null; el.links.innerHTML = ''; el.labels.innerHTML = ''; el.nodes.innerHTML = ''; }
   function svg(tag, attrs) {
     var n = document.createElementNS(SVGNS, tag);
     for (var k in attrs) n.setAttribute(k, attrs[k]);
@@ -742,7 +751,7 @@
       qg.appendChild(svg('circle', { cx: bx, cy: by, r: 8.5, 'class': 'badge-doubt' }));
       var q = svg('text', { x: bx, y: by + 4, 'text-anchor': 'middle', 'class': 'badge-doubt-text' }); q.textContent = '?'; qg.appendChild(q);
       g.appendChild(qg);
-      bindBubbleAnchor(qg, n);
+      bindDoubtTip(qg, n);
     }
     // שלוש נקודות
     var dg = svg('g', { 'class': 'dots', tabindex: '0', role: 'button', 'aria-label': 'מקורות: ' + p.name, 'data-p': n.p });
@@ -766,6 +775,43 @@
     a.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
     a.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); openBubble(n, a, true); });
     a.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); openBubble(n, a, true); } });
+  }
+  // סימן השאלה: מעבר עכבר פותח חלון קטן שמסביר את הספק. לחיצה פותחת את כל המקורות
+  var tipT = 0;
+  function doubtLines(n) {
+    var it = n.item, out = [];
+    [it.edge].concat(it.extra).forEach(function (e) {
+      if (!/d/.test(e.f)) return;
+      var why = e.note ? e.note.replace(/^נשאר בספק: /, '') : KG.flagNotes(e).filter(function (x) { return x.kind === 'doubt'; }).map(function (x) { return x.text.replace(/^בספק: /, ''); })[0] || '';
+      out.push({ rel: KG.relationText(G, e), why: why });
+    });
+    return out;
+  }
+  function showDoubtTip(a, n) {
+    var lines = doubtLines(n); if (!lines.length || !el.tip) return;
+    el.tip.innerHTML = '';
+    var h = document.createElement('p'); h.className = 'tip-title'; h.textContent = 'למה יש ספק'; el.tip.appendChild(h);
+    lines.slice(0, 4).forEach(function (l) {
+      var r = document.createElement('p'); r.className = 'tip-rel'; r.textContent = l.rel; el.tip.appendChild(r);
+      if (l.why) { var w = document.createElement('p'); w.className = 'tip-why'; w.textContent = l.why; el.tip.appendChild(w); }
+    });
+    var f = document.createElement('p'); f.className = 'tip-foot'; f.textContent = 'לחיצה מראה את כל המקורות'; el.tip.appendChild(f);
+    el.tip.hidden = false;
+    var r0 = a.getBoundingClientRect(), tw = el.tip.offsetWidth, th = el.tip.offsetHeight, W = window.innerWidth, H = window.innerHeight;
+    var x = r0.left + r0.width / 2 - tw / 2, y = r0.top - th - 8;
+    if (y < 8) y = r0.bottom + 8;
+    x = Math.max(8, Math.min(W - tw - 8, x)); y = Math.max(8, Math.min(H - th - 8, y));
+    el.tip.style.left = x + 'px'; el.tip.style.top = y + 'px';
+  }
+  function hideTip() { clearTimeout(tipT); if (el.tip) el.tip.hidden = true; }
+  function bindDoubtTip(a, n) {
+    a.addEventListener('pointerenter', function (e) { if (e.pointerType === 'touch') return; clearTimeout(tipT); tipT = setTimeout(function () { showDoubtTip(a, n); }, 120); });
+    a.addEventListener('pointerleave', hideTip);
+    a.addEventListener('focus', function () { showDoubtTip(a, n); });
+    a.addEventListener('blur', hideTip);
+    a.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+    a.addEventListener('click', function (e) { e.stopPropagation(); e.preventDefault(); hideTip(); openBubble(n, a, true); });
+    a.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); hideTip(); openBubble(n, a, true); } else if (e.key === 'Escape') hideTip(); });
   }
   function hot(p, on) {
     Array.prototype.forEach.call(el.links.children, function (l) {
@@ -806,6 +852,20 @@
 
   // ---------------------------------------------------------------- הגדלה והזזה
   var moved = false;
+  // קטעים שאפשר לקפל בלוח. המצב נשמר לפעם הבאה
+  function bindFolds() {
+    var KEY = 'kd-folds', saved = {};
+    try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { saved = {}; }
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(saved)); } catch (e) {} }
+    Array.prototype.forEach.call(document.querySelectorAll('.fold-btn'), function (b) {
+      var sec = b.getAttribute('data-fold-target') ? document.getElementById(b.getAttribute('data-fold-target')) : b.closest('.collapsible');
+      if (!sec) return;
+      var name = b.getAttribute('data-fold-target') || sec.getAttribute('data-fold');
+      function set(open) { b.setAttribute('aria-expanded', String(open)); sec.classList.toggle('is-folded', !open); if (sec.id) sec.hidden = !open && !!b.getAttribute('data-fold-target'); }
+      set(saved[name] !== false);
+      b.addEventListener('click', function () { var open = b.getAttribute('aria-expanded') !== 'true'; set(open); saved[name] = open; save(); });
+    });
+  }
   function bindCanvas() {
     /*
      * עכבר: גרירה מזיזה. משטח מגע במחשב נייד: שתי אצבעות גוללות (למעלה, למטה ולצדדים),
@@ -824,6 +884,7 @@
         pts[e.pointerId] = { x: e.clientX, y: e.clientY };
         if (nPts() === 2) { drag = null; pinch = pinchInfo(); moved = true; closeBubble(true); return; }
       } else if (e.button !== 0) return;
+      stopGlide();
       if (nPts() <= 1) { drag = { x: e.clientX, y: e.clientY, vx: state.view.x, vy: state.view.y, id: e.pointerId }; moved = false; }
     });
     window.addEventListener('pointermove', function (e) {
@@ -837,7 +898,7 @@
       if (!drag || e.pointerId !== drag.id) return;
       var dx = e.clientX - drag.x, dy = e.clientY - drag.y;
       if (!moved && Math.abs(dx) + Math.abs(dy) < 5) return;
-      if (!moved) { moved = true; el.canvas.classList.add('dragging'); closeBubble(true); }
+      if (!moved) { moved = true; el.canvas.classList.add('dragging'); closeBubble(true); hideTip(); }
       state.view.x = drag.vx + dx; state.view.y = drag.vy + dy; applyView();
     });
     function up(e) {
@@ -850,18 +911,23 @@
     window.addEventListener('pointerup', up);
     window.addEventListener('pointercancel', up);
     el.canvas.addEventListener('wheel', function (e) {
-      if (state.focus == null) return;
-      e.preventDefault();
+      if (state.focus == null && state.mode !== 'eras') return;
+      e.preventDefault(); hideTip();
       var unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.canvas.clientHeight || 600 : 1;
       var dx = e.deltaX * unit, dy = e.deltaY * unit;
+      // גלגלת עכבר קופצת בצעדים גדולים: מחליקים אותה. משטח מגע שולח צעדים קטנים ורציפים: מזיזים מיד
+      var notch = e.deltaMode !== 0 || Math.abs(dx) >= 50 || Math.abs(dy) >= 50;
       if (e.ctrlKey || e.metaKey) {
         // צביטה במשטח המגע, או Ctrl עם גלגלת
         var r = el.canvas.getBoundingClientRect();
-        zoomAt(e.clientX - r.left, e.clientY - r.top, Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01));
+        var f = notch ? Math.exp(-Math.max(-240, Math.min(240, dy)) * 0.0022) : Math.exp(-Math.max(-60, Math.min(60, dy)) * 0.01);
+        zoomAt(e.clientX - r.left, e.clientY - r.top, f, notch);
         return;
       }
       if (e.shiftKey && !dx) { dx = dy; dy = 0; }
-      state.view.x -= dx; state.view.y -= dy; applyView(); closeBubble(true);
+      if (notch) panBy(-dx, -dy, true);
+      else { stopGlide(); state.view.x -= dx; state.view.y -= dy; applyView(); }
+      closeBubble(true);
     }, { passive: false });
     // ספארי ב־Mac שולח את הצביטה כאירועי gesture
     var g0 = null;
@@ -872,29 +938,61 @@
       zoomAt(e.clientX - r.left, e.clientY - r.top, e.scale / g0); g0 = e.scale;
     });
     el.canvas.addEventListener('gestureend', function (e) { e.preventDefault(); g0 = null; });
-    el.zoomIn.addEventListener('click', function () { zoomCenter(1.25); });
-    el.zoomOut.addEventListener('click', function () { zoomCenter(0.8); });
+    el.zoomIn.addEventListener('click', function () { zoomCenter(1.25, true); });
+    el.zoomOut.addEventListener('click', function () { zoomCenter(0.8, true); });
     el.zoomFit.addEventListener('click', function () { fit(true); });
+    if (el.zoomPct) el.zoomPct.addEventListener('click', function () { zoomCenter(1 / (glide.to ? glide.to.k : state.view.k), true); });
+    // לחיצה כפולה על מקום ריק: הגדלה סביב הנקודה (עם Shift: הקטנה)
+    el.canvas.addEventListener('dblclick', function (e) {
+      if (e.target.closest('.node, .zoom, .empty, .eras-all-btn, .src-pill, .dots, .badge')) return;
+      var r = el.canvas.getBoundingClientRect();
+      zoomAt(e.clientX - r.left, e.clientY - r.top, e.shiftKey ? 0.6 : 1.7, true);
+    });
     el.canvas.addEventListener('keydown', function (e) {
       if (e.target !== el.canvas) return;
       var step = 60;
-      if (e.key === '+' || e.key === '=') zoomCenter(1.2);
-      else if (e.key === '-') zoomCenter(0.83);
-      else if (e.key === 'ArrowLeft') { state.view.x += step; applyView(); }
-      else if (e.key === 'ArrowRight') { state.view.x -= step; applyView(); }
-      else if (e.key === 'ArrowUp') { state.view.y += step; applyView(); }
-      else if (e.key === 'ArrowDown') { state.view.y -= step; applyView(); }
+      if (e.key === '+' || e.key === '=') zoomCenter(1.2, true);
+      else if (e.key === '-') zoomCenter(0.83, true);
+      else if (e.key === 'Home' || e.key === '0') { if (e.key === '0') zoomCenter(1 / state.view.k, true); else fit(true); }
+      else if (e.key === 'ArrowLeft') { panBy(step, 0, true); }
+      else if (e.key === 'ArrowRight') { panBy(-step, 0, true); }
+      else if (e.key === 'ArrowUp') { panBy(0, step, true); }
+      else if (e.key === 'ArrowDown') { panBy(0, -step, true); }
       else return;
       e.preventDefault();
     });
   }
-  function zoomCenter(f) { var r = el.canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, f); }
-  function zoomAt(px, py, f) {
-    var v = state.view, k = Math.max(0.12, Math.min(3, v.k * f));
-    f = k / v.k;
-    v.x = px - (px - v.x) * f; v.y = py - (py - v.y) * f; v.k = k;
-    applyView(); closeBubble(true);
+  function zoomCenter(f, smooth) { var r = el.canvas.getBoundingClientRect(); zoomAt(r.width / 2, r.height / 2, f, smooth); }
+  function zoomAt(px, py, f, smooth) {
+    // בהחלקה: מחשבים מהיעד שכבר נקבע, כדי שכמה צעדים רצופים יצטרפו לתנועה אחת
+    var v = smooth && glide.to ? glide.to : state.view;
+    var k = Math.max(0.12, Math.min(3, v.k * f)); f = k / v.k;
+    var to = { x: px - (px - v.x) * f, y: py - (py - v.y) * f, k: k };
+    if (smooth) glideTo(to);
+    else { stopGlide(); state.view.x = to.x; state.view.y = to.y; state.view.k = to.k; applyView(); }
+    if (!el.bubble.hidden) closeBubble(true);
   }
+  function panBy(dx, dy, smooth) {
+    var v = smooth && glide.to ? glide.to : state.view;
+    var to = { x: v.x + dx, y: v.y + dy, k: v.k };
+    if (smooth) glideTo(to); else { stopGlide(); state.view.x = to.x; state.view.y = to.y; applyView(); }
+  }
+  // תנועה רכה אל יעד: בכל תמונה מתקרבים חלק מהדרך, עד שמגיעים
+  var glide = { to: null, raf: 0 };
+  function glideTo(to) {
+    glide.to = to;
+    if (typeof requestAnimationFrame !== 'function') { stopGlide(); state.view.x = to.x; state.view.y = to.y; state.view.k = to.k; applyView(); return; }
+    if (!glide.raf) glide.raf = requestAnimationFrame(glideStep);
+  }
+  function glideStep() {
+    glide.raf = 0; var t = glide.to; if (!t) return;
+    var v = state.view, a = 0.3;
+    v.x += (t.x - v.x) * a; v.y += (t.y - v.y) * a; v.k += (t.k - v.k) * a;
+    if (Math.abs(t.x - v.x) < 0.5 && Math.abs(t.y - v.y) < 0.5 && Math.abs(t.k - v.k) < 0.001) { v.x = t.x; v.y = t.y; v.k = t.k; glide.to = null; }
+    else glide.raf = requestAnimationFrame(glideStep);
+    paintView();
+  }
+  function stopGlide() { if (glide.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(glide.raf); glide.raf = 0; glide.to = null; }
   function fit(resetZoom) {
     if (state.mode === 'eras') { if (ERL) fitEras(true); return; }
     var L = state.lastLayout; if (!L) return;
@@ -911,9 +1009,66 @@
     state.view.y = H / 2 - (b.h * k <= H - pad * 2 ? b.y + b.h / 2 : 0) * k;
     applyView();
   }
+  // בכל הדורות יש אלפי כרטיסים וקווים. מחלקים אותם לאריחים, ומציירים רק את האריחים שבתוך המסך
+  var CULL = null, TILE = 700;
+  function bboxOf(c) {
+    var t = c.tagName && c.tagName.toLowerCase();
+    var sh = t === 'g' ? (c.querySelector('rect, path, circle') || null) : c;
+    if (!sh) return null;
+    var st = sh.tagName.toLowerCase(), n = function (a) { return parseFloat(sh.getAttribute(a)) || 0; };
+    if (st === 'rect') return [n('x') - 40, n('y') - 10, n('x') + n('width') + 40, n('y') + n('height') + 10];
+    if (st === 'circle') return [n('cx') - n('r'), n('cy') - n('r'), n('cx') + n('r'), n('cy') + n('r')];
+    var d = sh.getAttribute('d'); if (!d) return null;
+    var tok = d.match(/[MLCVHmlcvh]|-?\d*\.?\d+(?:e-?\d+)?/g) || [], cmd = 'M', xs = [], ys = [], i = 0, k = 0;
+    for (i = 0; i < tok.length; i++) {
+      var w = tok[i];
+      if (/[A-Za-z]/.test(w)) { cmd = w.toUpperCase(); k = 0; continue; }
+      var v = parseFloat(w);
+      if (cmd === 'V') ys.push(v); else if (cmd === 'H') xs.push(v); else { (k % 2 ? ys : xs).push(v); k++; }
+    }
+    if (!xs.length || !ys.length) return null;
+    return [Math.min.apply(null, xs) - 4, Math.min.apply(null, ys) - 4, Math.max.apply(null, xs) + 4, Math.max.apply(null, ys) + 4];
+  }
+  function buildCull() {
+    CULL = { tiles: [] };
+    [el.links, el.nodes].forEach(function (layer) {
+      var kids = Array.prototype.slice.call(layer.childNodes), map = {}, order = [];
+      kids.forEach(function (c) {
+        var b = bboxOf(c); if (!b) return;
+        var key = Math.floor((b[0] + b[2]) / 2 / TILE) + ',' + Math.floor((b[1] + b[3]) / 2 / TILE), t = map[key];
+        if (!t) { t = map[key] = { g: svg('g', { 'class': 'tile' }), x0: b[0], y0: b[1], x1: b[2], y1: b[3], on: true }; order.push(t); }
+        else { t.x0 = Math.min(t.x0, b[0]); t.y0 = Math.min(t.y0, b[1]); t.x1 = Math.max(t.x1, b[2]); t.y1 = Math.max(t.y1, b[3]); }
+        t.g.appendChild(c);
+      });
+      order.forEach(function (t) { layer.appendChild(t.g); CULL.tiles.push(t); });
+    });
+  }
+  function cullNow() {
+    if (!CULL) return;
+    var v = state.view, W = el.canvas.clientWidth || 1400, H = el.canvas.clientHeight || 900, m = 260;
+    var x0 = (-v.x - m) / v.k, x1 = (W - v.x + m) / v.k, y0 = (-v.y - m) / v.k, y1 = (H - v.y + m) / v.k;
+    CULL.tiles.forEach(function (t) {
+      var on = t.x1 >= x0 && t.x0 <= x1 && t.y1 >= y0 && t.y0 <= y1;
+      if (on !== t.on) { t.on = on; t.g.style.display = on ? '' : 'none'; }
+    });
+  }
+  // ציור התצוגה: פעם אחת בכל תמונה של המסך, גם כשמגיעים הרבה אירועי גלילה בבת אחת
+  var paint = { raf: 0, idle: 0 };
   function applyView() {
+    if (typeof requestAnimationFrame !== 'function') { paintView(); return; }
+    if (!paint.raf) paint.raf = requestAnimationFrame(function () { paint.raf = 0; paintView(); });
+  }
+  function paintView() {
     var v = state.view;
     el.viewport.setAttribute('transform', 'translate(' + v.x + ' ' + v.y + ') scale(' + v.k + ')');
+    // בזמן תנועה מוותרים על הצללים ועל הדגשת המעבר בעכבר, שמאטים את הציור
+    el.canvas.classList.add('is-moving');
+    clearTimeout(paint.idle);
+    paint.idle = setTimeout(function () { el.canvas.classList.remove('is-moving'); }, 180);
+    // רחוק מאוד: האותיות קטנות מכדי לקרוא, ולא מציירים אותן
+    el.canvas.classList.toggle('is-far', v.k < 0.3);
+    if (el.zoomPct) { var pc = Math.round(v.k * 100) + '%'; if (el.zoomPct.textContent !== pc) el.zoomPct.textContent = pc; }
+    cullNow();
     if (state.mode === 'eras') syncEraNow();
   }
 
@@ -1046,7 +1201,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.37';
+  var VERSION = '1.4.38';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };
