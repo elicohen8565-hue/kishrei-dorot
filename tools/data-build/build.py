@@ -456,6 +456,7 @@ for t, a, b, quote, note, fl in MID.REL:
 print('midrash family (seder hadorot):', len(MID.NEW), 'figures,', len(MID.REL), 'relations')
 # 12. בני משפחה של ראשונים ואחרונים מקורא הדורות (fam_curated, נוצר ב-fam/gen_fam.py)
 import fam_curated as FAM
+WOMEN |= set(FAM.FEM)
 def fam_pid(n):
     if n.startswith('E|'):
         c = [k for k, v in P.items() if v['n'] == n[2:] and k in inE]
@@ -466,6 +467,8 @@ def fam_pid(n):
 for t, a, b, src, quote, note, fl in FAM.REL:
     hits = AV.find(src, quote); assert hits, ('fam rel not found', quote)
     pa, pb = fam_pid(a), fam_pid(b)
+    for x, y in ((pa, pb), (pb, pa)):
+        if not P[x]['era'] and P[y]['era']: P[x]['era'] = P[y]['era']
     bid = book_id(*AV.SRC[src][:3])
     for f in fl: edge(t, pa, pb, f, [((ACH_ORDER[src], 0, hits[0], 0), bid, AV.place(src, hits[0]), '#' + str(hits[0]), note or None)])
     if 'd' in fl and note: NOTE[(t, pa, pb)] = 'נשאר בספק: ' + note
