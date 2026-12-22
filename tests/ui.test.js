@@ -663,6 +663,14 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.48: בית הרמ"ק, רבותיהם של חכמי שאלוניקי
+  {
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    const w = 'אשת הרמ"ק (אחות רבי שלמה אלקבץ)';
+    check(!!fE('רבי משה קורדובירו (הרמ"ק)', w, 6) && !!fE(w, 'רבי גדליה קורדובירו (בן הרמ"ק)', 0), 'אשת הרמ"ק, אם רבי גדליה');
+    check(G.E.some(e => e.t === 3 && [G.P[e.a].name, G.P[e.b].name].includes(w) && [G.P[e.a].name, G.P[e.b].name].includes('רבי שלמה אלקבץ')), 'אשת הרמ"ק אחות רבי שלמה אלקבץ');
+    check(!!fE('רבי אהרן ששון (בעל תורת אמת)', 'רבי חיים שבתי (מהרח"ש)', 1), 'מהרח"ש תלמיד רבי אהרן ששון');
+  }
   // 1.4.47: עוד רבותיהם
   {
     const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
