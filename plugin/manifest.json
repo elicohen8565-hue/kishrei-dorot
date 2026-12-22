@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "community.eli8565.kishrei-dorot",
   "name": "קשרי דורות",
-  "version": "1.4.52",
+  "version": "1.4.53",
   "description": "אילן דורות נקי וברור: משפחה, רבותיו ותלמידיו, מי אמר בשם מי, גלגולי נשמות, ועץ כל הדורות מאדם הראשון ועד האחרונים. כל קשר עם מקור.",
   "author": "eli8565",
   "entrypoint": "index.html",
