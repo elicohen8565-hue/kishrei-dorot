@@ -437,10 +437,27 @@ for t, a, b, act, expl, srcs in RES:
     NOTE[k] = ('הוכרע: ' if act in ('ok', 'n', 'quote') else 'נשאר בספק: ') + expl
 left = [k for k, e in E.items() if 'd' in e['f']]
 print('doubts resolved', resolved, 'kept with explanation', kept, 'doubtful left', len(left))
+# 11. נשים, אמהות ובני משפחה מתקופת התנ"ך מהגמרא ומהמדרש, כפי שסדר הדורות מביא אותם (mid_curated, נוצר ב-mid/gen_mid.py)
+import mid_curated as MID
+inE = set()
+for e in E.values(): inE.add(e['a']); inE.add(e['b'])
+def mid_pid(n):
+    if n.startswith('E|'):
+        c = [k for k, v in P.items() if v['n'] == n[2:] and k.startswith('T:') and k in inE]
+        assert len(c) == 1, ('mid existing', n, c)
+        return c[0]
+    WOMEN.add(n)
+    return person('M', n, 'תנ"ך')
+for t, a, b, quote, note, fl in MID.REL:
+    hits = AV.find('SH', quote); assert hits, ('mid rel not found', quote)
+    pa, pb = mid_pid(a), mid_pid(b)
+    for f in fl: edge(t, pa, pb, f, [((ACH_ORDER['SH'], 0, hits[0], 0), SHB, AV.place('SH', hits[0]), '#' + str(hits[0]), note or None)])
+    if 'd' in fl and note: NOTE[(t, pa, pb)] = 'נשאר בספק: ' + note
+print('midrash family (seder hadorot):', len(MID.NEW), 'figures,', len(MID.REL), 'relations')
 # ---------- output ----------
 used = set(SOLO)
 for e in E.values(): used.add(e['a']); used.add(e['b'])
-ids = sorted(used, key=lambda x: ({'T': 0, 'C': 1, 'L': 2}.get(x[0], 3), P[x]['n']))
+ids = sorted(used, key=lambda x: ({'T': 0, 'M': 0, 'C': 1, 'L': 2}.get(x[0], 3), P[x]['n']))
 IX = {pid: i for i, pid in enumerate(ids)}
 ERAS = ['תנ"ך','אנשי כנסת הגדולה והזוגות','תנאים','דור המעבר','אמוראים','סבוראים','גאונים','ראשונים','אחרונים','מחברי זמננו','']
 persons = [[P[pid]['n'], ERAS.index(P[pid]['era'] or '') if (P[pid]['era'] or '') in ERAS else len(ERAS) - 1] + ([1] if pid[2:] in WOMEN else []) for pid in ids]

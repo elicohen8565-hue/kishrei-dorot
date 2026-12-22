@@ -552,6 +552,11 @@ async function page(opts) {
   check(wf / wall > 0.9, 'האשה בשורה של בעלה: ' + wf + ' מתוך ' + wall);
   // קווי העץ: כל בן מחובר בקו אחד לאב שלו בעץ, ולא חוצה שורות
   check(LL.treeLinks.every(l => l.b.y - l.a.y < LL.NODE_H + LL.ROW_GAP + 1 || l.a.spine), 'כל קו בעץ יורד שורה אחת');
+  // 1.4.5: נשים ובני משפחה מהמדרש, ליד בעליהן
+  const beside = (h, wf) => { const A = LL.at[pid(h)], B = LL.at[pid(wf)]; return A && B && A.y === B.y && Math.abs(A.x - B.x) - (A.w + B.w) / 2 < 40; };
+  check(beside('ישי', 'נצבת בת עדאל'), 'נצבת אם דוד ליד ישי');
+  check(beside('תרח', 'אמתלאי בת כרנבו'), 'אמתלאי אם אברהם ליד תרח');
+  check(beside('ראובן', 'אליורם בת חוי'), 'אשת ראובן לפי ספר הישר לידו');
   d.querySelector('[data-branches=main]').click();
   check(cards().length === nCollapsed, 'חזרה לענפים הראשיים');
   const chip = cardOf('חוה');
@@ -571,6 +576,11 @@ async function page(opts) {
   w.__kd.setFocus(find('רבי יעקב מקורסין').i, true);
   check(!!d.querySelector('#focusFacts .src-link') && /סדר הדורות/.test(d.querySelector('#focusFacts .src-link').textContent), 'כפתור למקור בסדר הדורות');
   check(!G.P.some(p => /אלפסי/.test(p.name) && p.name !== 'הרי"ף'), 'הרי"ף לא נוסף שוב');
+  // 1.4.5: כל קשר מהמדרש עם המקור, והספקות מסומנים
+  const mid = ['אמתלאי בת כרנבו', 'צללפונית', 'נצבת בת עדאל', 'עדינה (אשת לבן)', 'מרושה בת מולד'];
+  check(mid.every(n => G.P.some(p => p.name === n && p.fem)), 'נשים חדשות מהמדרש');
+  const ruthE = G.E.find(e => e.t === 0 && G.P[e.a].name === 'עגלון' && G.P[e.b].name === 'רות');
+  check(ruthE && /d/.test(ruthE.f), 'רות בת עגלון מסומנת בספק');
   console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
