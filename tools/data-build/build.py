@@ -481,6 +481,8 @@ for _s in ('רבי אליעזר בן רבי יוסי הגלילי', 'רבי אל
     DMERGE['רבי יוסי הגלילי (אביו של ' + _s + ')'] = 'רבי יוסי הגלילי'
 DMERGE['רבי אליעזר ברבי יוסה הגלילי'] = 'רבי אליעזר בן רבי יוסי הגלילי'
 DMERGE['רבי אלעזר ברבי יוסה הגלילי'] = 'רבי אלעזר ברבי יוסי הגלילי'
+import dupes_curated
+DMERGE.update(dupes_curated.DUP)
 SOLO_OLD = dict(SOLO)
 byn = {}
 for k, v in P.items(): byn.setdefault(v['n'], []).append(k)
@@ -533,6 +535,7 @@ for pid, sv in list(SOLO.items()):
         if len(b) < 2 or b in ('ספרו', 'ספרים', 'ס', 'שו"ת', 'הרבה'): continue
         n_aka += add_aka(pid, 'בעל ' + ('ספר ' + b if b != raw or m.group(0).startswith(('חבר', 'מחבר')) else b), [sh_ref(line)])
 for old, new_ in DMERGE.items():
+    if '(אביו של' in old or old in dupes_curated.DUP: continue
     o = byn[old][0]; n_ = one_pid(new_)
     if o in SOLO_OLD: n_aka += add_aka(n_, old, [sh_ref(int(SOLO_OLD[o][2][1:]))])
 IDS = [  # (דמות, שם נוסף, לשון סדר הדורות, הערה)
