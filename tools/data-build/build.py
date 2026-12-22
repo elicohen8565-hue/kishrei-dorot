@@ -268,7 +268,7 @@ for n, era_, quote, yr in IDX.MEMBERS:
     hits = AV.find('SH', quote); assert hits, ('idx member not found', n)
     pid_ = person('L', n, era_)
     SOLO[pid_] = [SHB, AV.place('SH', hits[0]), '#' + str(hits[0]), quote]
-    if yr: YEAR[pid_] = yr
+    if yr and ' (אביו של ' not in n: YEAR[pid_] = yr   # אב שנוסף מצורת השם: השורה והשנה הן של בנו
 TYPES_ = ['parent','teacher','quote','sibling','inlaw','uncle','spouse']
 def idx_pid(n):
     if n.startswith('E|'):
@@ -497,6 +497,10 @@ DMERGE['רבי שמעון'] = 'רבי שמעון בן יוחאי'
 DMERGE['רבי שמעון (אביו של רבי יוסי ברבי אלעזר ברבי שמעון)'] = 'רבי אלעזר ברבי שמעון'
 # סדר הדורות: "ר' חנינא בר אבהו שלחו אביו לקסרין ללמוד ... המבלי אין קברים בטבריה"
 DMERGE['רבי אבהו (אביו של רבי חנינא בן רבי אבהו)'] = 'רבי אבהו'
+DMERGE['רבי יוסף ברבי מאיר הלוי אבן מיגאש'] = 'רבי יוסף אבן מיגש'
+DMERGE['רבי מאיר (אביו של רבי יוסף ברבי מאיר הלוי אבן מיגאש)'] = 'רבי מאיר אבן מיגש (אביו של הר"י מיגש)'
+DMERGE['רבי ניסים גאון'] = 'רבנו נסים גאון'
+DMERGE['רבי יצחק גיאות'] = 'רבי יצחק בן גיאות'
 # גאונים שנרשמו פעמיים (מסדר הגאונים ומהמפתח לסדר הדורות), אותו שם ואותו אב
 DMERGE.update({'מר רב צמח בר מר חיים': 'רב צמח גאון (בר חיים)', 'מר רב צמח במר רב פלטוייה': 'רב צמח גאון (בר פלטוי)',
                'רב פלטויה': 'רב פלטוי גאון', 'מר רב דוראי': 'רב דוראי גאון', 'רבי סעדיה פיומי': 'רבי סעדיה גאון ברב יוסף',
@@ -589,6 +593,9 @@ for who, alias, q, note in IDS:
     n_aka += add_aka(one_pid(who, 'T'), alias, [sh_ref(h[0])], note)
 print('more names (aka):', n_aka)
 # ---------- output ----------
+# אב שנוסף מצורת השם ואין לו שום קשר (הקשר לבנו לא נמצא בלשון הספר): אין בו מידע, לא מציגים
+for pid in [k for k in SOLO if ' (אביו של ' in P[k]['n'] and not any(k in (e['a'], e['b']) for e in E.values())]:
+    del SOLO[pid]
 used = set(SOLO)
 for e in E.values(): used.add(e['a']); used.add(e['b'])
 ids = sorted(used, key=lambda x: ({'T': 0, 'M': 0, 'C': 1, 'L': 2, 'F': 2}.get(x[0], 3), P[x]['n']))
