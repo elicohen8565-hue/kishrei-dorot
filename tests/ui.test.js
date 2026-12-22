@@ -581,6 +581,13 @@ async function page(opts) {
   check(mid.every(n => G.P.some(p => p.name === n && p.fem)), 'נשים חדשות מהמדרש');
   const ruthE = G.E.find(e => e.t === 0 && G.P[e.a].name === 'עגלון' && G.P[e.b].name === 'רות');
   check(ruthE && /d/.test(ruthE.f), 'רות בת עגלון מסומנת בספק');
+  // 1.4.6: בני משפחה של ראשונים ואחרונים מקורא הדורות
+  const famE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+  check(!!famE('המבי"ט (רבי משה מטראני)', 'מהרי"ט (רבי יוסף מטראני)', 0), 'המבי"ט אביו של המהרי"ט');
+  check(!!famE('רבי שמואל בן חפני הכהן', 'רב האי גאון', 4), 'רב שמואל בן חפני חמיו של רב האי גאון');
+  const kal = famE('רבי בנימין זאב', 'רבי שמואל קלעי', 4);
+  check(kal && /d/.test(kal.f), 'רבי שמואל קלעי חתנו של רבי בנימין זאב, בספק');
+  check(G.P.filter(p => p.name.indexOf('רבי אברהם שלום') === 0).length === 2, 'שני רבי אברהם שלום נשארים נפרדים');
   console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

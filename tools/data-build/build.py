@@ -454,10 +454,26 @@ for t, a, b, quote, note, fl in MID.REL:
     for f in fl: edge(t, pa, pb, f, [((ACH_ORDER['SH'], 0, hits[0], 0), SHB, AV.place('SH', hits[0]), '#' + str(hits[0]), note or None)])
     if 'd' in fl and note: NOTE[(t, pa, pb)] = 'נשאר בספק: ' + note
 print('midrash family (seder hadorot):', len(MID.NEW), 'figures,', len(MID.REL), 'relations')
+# 12. בני משפחה של ראשונים ואחרונים מקורא הדורות (fam_curated, נוצר ב-fam/gen_fam.py)
+import fam_curated as FAM
+def fam_pid(n):
+    if n.startswith('E|'):
+        c = [k for k, v in P.items() if v['n'] == n[2:] and k in inE]
+        c = c or [k for k, v in P.items() if v['n'] == n[2:] and k in SOLO]
+        assert len(c) == 1, ('fam existing', n, c)
+        return c[0]
+    return person('F', n, FAM.NEW[n])
+for t, a, b, src, quote, note, fl in FAM.REL:
+    hits = AV.find(src, quote); assert hits, ('fam rel not found', quote)
+    pa, pb = fam_pid(a), fam_pid(b)
+    bid = book_id(*AV.SRC[src][:3])
+    for f in fl: edge(t, pa, pb, f, [((ACH_ORDER[src], 0, hits[0], 0), bid, AV.place(src, hits[0]), '#' + str(hits[0]), note or None)])
+    if 'd' in fl and note: NOTE[(t, pa, pb)] = 'נשאר בספק: ' + note
+print('later families (kore hadorot):', len(FAM.NEW), 'figures,', len(FAM.REL), 'relations')
 # ---------- output ----------
 used = set(SOLO)
 for e in E.values(): used.add(e['a']); used.add(e['b'])
-ids = sorted(used, key=lambda x: ({'T': 0, 'M': 0, 'C': 1, 'L': 2}.get(x[0], 3), P[x]['n']))
+ids = sorted(used, key=lambda x: ({'T': 0, 'M': 0, 'C': 1, 'L': 2, 'F': 2}.get(x[0], 3), P[x]['n']))
 IX = {pid: i for i, pid in enumerate(ids)}
 ERAS = ['תנ"ך','אנשי כנסת הגדולה והזוגות','תנאים','דור המעבר','אמוראים','סבוראים','גאונים','ראשונים','אחרונים','מחברי זמננו','']
 persons = [[P[pid]['n'], ERAS.index(P[pid]['era'] or '') if (P[pid]['era'] or '') in ERAS else len(ERAS) - 1] + ([1] if pid[2:] in WOMEN else []) for pid in ids]
