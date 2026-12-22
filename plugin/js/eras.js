@@ -44,7 +44,7 @@
    * הבנים עומדים יחד מתחת לאביהם, והאשה בשורה של בעלה, צמודה אליו. השלשלת עוברת באמצע, וכל ענף נפתח ונסגר בלחיצה.
    */
   var NODE_H = 48, NODE_GAP = 12, SIB_GAP = 22, ROW_GAP = 66, TREE_GAP = 44, TITLE_H = 40, LINE_GAP = 16;
-  var CHANNEL = 120, BASE_HALF = 900, CAP = 10;
+  var CHANNEL = 120, BASE_HALF = 900, CAP = 10, SMALL = 6;
   function cardWidth(name, role) {
     var t = Math.max(String(name).length * 8.4, String(role || '').length * 6.4);
     return Math.max(110, Math.min(340, Math.round(24 + t + 36)));
@@ -199,7 +199,8 @@
         var F = reveal(forest(G, M, pool, B.i));
         var attached = {};
         if (B.spine.length) {
-          var isOpenC = function (p) { return M.inSpine[p] != null || (p in open ? !!open[p] : all); };
+          // ענף קטן (עד SMALL צאצאים) פתוח מעצמו, כי אינו יוצר בלגן; ענף גדול נפתח בכפתור
+          var isOpenC = function (p) { return M.inSpine[p] != null || (p in open ? !!open[p] : all || F.desc(p) <= SMALL); };
           // השלשלת
           var ext = { '1': [], '-1': [] }, base = { '1': [], '-1': [] }, maxRow = B.spine.length - 1, trunk = [];
           B.spine.forEach(function (sp, r) {
@@ -275,13 +276,13 @@
       });
       trees.sort(function (a, b) { return b.size - a.size; });
       var openSmall = {};
-      trees.forEach(function (t) { if (t.size <= 15) openSmall[t.p] = true; });
+      trees.forEach(function (t) { if (t.size <= 25) openSmall[t.p] = true; });
       var rootOf = {};
       function isOpenT(p) {
         if (p in open) return !!open[p];
         if (all) return true;
         var q = p; for (var i = 0; i < 300 && F.tp[q] && set[F.tp[q].o]; i++) q = F.tp[q].o;
-        return !!openSmall[q] || q === p;
+        return !!openSmall[q] || q === p || F.desc(p) <= SMALL;
       }
       var cols = split ? [col(1, CHANNEL), col(-1, CHANNEL)] : [col(0, 0)];
       function col(side, inner) { return { side: side, inner: inner, y: y0, x: 0, shelfH: 0, any: false, bottom: y0 }; }

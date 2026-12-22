@@ -236,7 +236,7 @@ import ach2_curated as ACH2
 ACH = ACH + ACH2.REL
 for _n, _e in ACH2.PER.items(): ACH_PER.setdefault(_n, _e)
 import ach_verify as AV
-ACH_ORDER = {'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'SB': 9, 'YY': 9.5}
+ACH_ORDER = {'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'MZ': 8.95, 'SB': 9, 'YY': 9.5}
 def ach_pid(n):
     if n in ACH_EXIST:
         pid = ACH_EXIST[n]
@@ -470,6 +470,36 @@ for t, a, b, src, quote, note, fl in FAM.REL:
     for f in fl: edge(t, pa, pb, f, [((ACH_ORDER[src], 0, hits[0], 0), bid, AV.place(src, hits[0]), '#' + str(hits[0]), note or None)])
     if 'd' in fl and note: NOTE[(t, pa, pb)] = 'נשאר בספק: ' + note
 print('later families (kore hadorot):', len(FAM.NEW), 'figures,', len(FAM.REL), 'relations')
+# 13. איחוד דמויות כפולות (אותו אדם נכנס פעמיים, למשל מהמפתח לסדר הדורות ומספר אחר), ושמות שהיו זהים לשני אנשים שונים
+DMERGE = {'רבי שמואל די מדינה (המהרשד"ם)': 'רשד"ם (רבי שמואל דמדינה)', 'רבי אלחנן בר"י הזקן': 'רבנו אלחנן (בן ר"י הזקן)',
+          'רבי יואל סירקס': 'הב"ח (רבי יואל סירקיש)', 'רבי דוד בעל הט"ז': 'הט"ז (רבי דוד הלוי)',
+          "רבי אלי' ברבי משה": 'רבי אליהו די וידש (בעל ראשית חכמה)', 'רבי בנימין אהרן': 'רבי בנימין סלניק (בעל משאת בנימין)'}
+byn = {}
+for k, v in P.items(): byn.setdefault(v['n'], []).append(k)
+for old, new_ in DMERGE.items():
+    o = [k for k in byn.get(old, [])]; n_ = byn.get(new_, [])
+    assert len(o) == 1 and len(n_) == 1, ('merge', old, o, new_, n_)
+    o, n_ = o[0], n_[0]
+    for k in list(E):
+        e = E[k]
+        if o not in (e['a'], e['b']): continue
+        del E[k]
+        e['a'] = n_ if e['a'] == o else e['a']; e['b'] = n_ if e['b'] == o else e['b']
+        if e['a'] == e['b']: continue
+        k2 = (e['t'], e['a'], e['b'])
+        if k2 in E:
+            E[k2]['r'].update(e['r']); E[k2]['f'] |= e['f']; E[k2]['n'] = len(E[k2]['r'])
+        else: E[k2] = e
+        if k in NOTE: NOTE[k2] = NOTE.pop(k)
+    if o in SOLO:
+        if n_ not in SOLO: SOLO[n_] = SOLO[o]
+        del SOLO[o]
+    if o in YEAR:
+        YEAR.setdefault(n_, YEAR[o]); del YEAR[o]
+for k, v in P.items():
+    if v['n'].strip() == 'רבי יהודה מפרישי (ד"א תתקל"ה)' and k in SOLO:
+        v['n'] = 'רבי יהודה מפרישי בר שמואל' if 'בר שמואל' in SOLO[k][3] else 'רבי יהודה מפרישי בר יצחק'
+print('merged duplicates:', len(DMERGE))
 # ---------- output ----------
 used = set(SOLO)
 for e in E.values(): used.add(e['a']); used.add(e['b'])

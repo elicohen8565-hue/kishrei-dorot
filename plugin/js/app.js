@@ -284,13 +284,18 @@
     });
     if (!ER) return;
     buildToc();
+    function setBranches(allOn) {
+      state.eraAll = allOn; state.eraOpen = {}; state.eraMore = {};
+      Array.prototype.forEach.call(document.querySelectorAll('[data-branches]'), function (x) { x.setAttribute('aria-checked', String((x.getAttribute('data-branches') === 'all') === allOn)); });
+      var ab = document.getElementById('erasAllBtn');
+      if (ab) { ab.setAttribute('aria-pressed', String(allOn)); document.getElementById('erasAllText').textContent = allOn ? 'רק הענפים הראשיים' : 'הצג את כולם'; }
+      ERL = null; if (state.mode === 'eras') renderEras(true);
+    }
     Array.prototype.forEach.call(document.querySelectorAll('[data-branches]'), function (b) {
-      b.addEventListener('click', function () {
-        state.eraAll = b.getAttribute('data-branches') === 'all'; state.eraOpen = {}; state.eraMore = {};
-        Array.prototype.forEach.call(document.querySelectorAll('[data-branches]'), function (x) { x.setAttribute('aria-checked', String(x === b)); });
-        ERL = null; if (state.mode === 'eras') renderEras(true);
-      });
+      b.addEventListener('click', function () { setBranches(b.getAttribute('data-branches') === 'all'); });
     });
+    var allBtn = document.getElementById('erasAllBtn');
+    if (allBtn) allBtn.addEventListener('click', function () { setBranches(!state.eraAll); });
     // לחיצה על דמות בעץ התקופות פותחת את האילן שלה (מאזין אחד לכולן)
     el.nodes.addEventListener('click', function (e) {
       if (state.mode !== 'eras' || moved) return;
@@ -1011,7 +1016,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.6';
+  var VERSION = '1.4.7';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };

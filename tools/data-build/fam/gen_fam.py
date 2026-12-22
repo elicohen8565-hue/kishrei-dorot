@@ -1,11 +1,15 @@
 # -*- coding: utf-8 -*-
-"""בני משפחה של ראשונים ואחרונים, מלשון "קורא הדורות" (ר' דוד קונפורטי). כל ציטוט נבדק מול הספר.
+"""בני משפחה של ראשונים ואחרונים, מלשון "קורא הדורות" (ר' דוד קונפורטי) ומהגהות מנחם ציון על שם הגדולים. כל ציטוט נבדק מול הספר.
 כותב את tools/fam_curated.py. 'E|' = דמות שכבר באילן."""
 import json, sys
 sys.path.insert(0, 'work/tools')
 import ach_verify as AV
 D = json.load(open('work/data.json'))
 N = [p[0] for p in D['persons']]
+try:
+    import importlib.util as _u; _s = _u.spec_from_file_location('fc', 'work/tools/fam_curated.py'); _m = _u.module_from_spec(_s); _s.loader.exec_module(_m); PREV = set(_m.NEW)
+except FileNotFoundError: PREV = set()
+N = [n for n in N if n not in PREV]
 def ex(n):
     assert N.count(n) == 1, ('not unique', n, N.count(n)); return 'E|' + n
 NEW = {}
@@ -41,7 +45,18 @@ rel('parent', new('רבי שלמה טיטאצק'), new('מהר"י טיטאצק (
 rel('parent', new('מהריב"ל (רבי יוסף בן לב)'), new('רבי דוד בן לב (בן מהריב"ל)'), 'כה"ר דוד בן\' לב בנו של הרב מהריב"ל')
 rel('sibling', new('דון קרשקש (אחי הריב"ש)', R_), ex('ריב"ש'), 'דון קרשקש בצרפת אחיו של. הריב"ש')
 rel('parent', ex('רבי דוד בן יחייא (בעל דיני טרפיות)'), new('רבי יוסף בן יחייא (בן רבי דוד בן יחייא)'), 'הרב ר\' יוסף בן יחייא בן הרב דוד בן יחייא שעשה פי\' על חמש מגילות')
-for r in R: assert AV.find('KH', r[4]), ('quote not found', r[4])
+# הגהות מנחם ציון על שם הגדולים
+def relz(t, a, b, q, note='', flag='x'): R.append((t, a, b, 'MZ', q, note, flag))
+relz('inlaw', ex('רבי קלמן האברקשטין'), ex('מהרש"ל (רבי שלמה לוריא)'), 'בס\' יש"ש יבמות פ"א ס"ג שהביא שם את חמיו הג"מ קלמן הברקשטן')
+relz('inlaw', ex('המהר"ל מפראג (רבי יהודה ליווא)'), new('רבי יצחק בר שמשון הכהן (חתן מהר"ל)'), 'ע"י המו"ל ר"י בר"ש הכהן חתן מהר"ל')
+ys = new('רבי ישעיה הלוי (בן הט"ז)')
+relz('parent', ex('הט"ז (רבי דוד הלוי)'), ys, 'חתן הג"מ ישעיה בן הטו"ז')
+relz('inlaw', ys, new('רבי משה בהרא"ש (אב"ד שינאווי)'), 'הג"מ משה בהרא"ש אבד"ק שינאווי חתן הג"מ ישעיה בן הטו"ז')
+relz('sibling', ex('השל"ה (רבי ישעיה הלוי הורוויץ)'), new('רבי יעקב הלוי הורוויץ (אחי השל"ה)'), 'לבעל השל"ה ועם אחיו מו"ה יעקב')
+mw = new('רבי מאיר וואהל (אב"ד בריסק)')
+relz('inlaw', ex('רבי פנחס הורוויץ'), mw, 'הג"מ מאיר וואהל אבד"ק בריסק (חתן הג"מ פנחס הו"ו גיסו של הרמ"א)')
+relz('inlaw', mw, new('רבי משה כהנא (חתן רבי מאיר וואהל)'), 'חתן הג"מ משה כהנא חתן הג"מ מאיר וואהל')
+for r in R: assert AV.find(r[3], r[4]), ('quote not found', r[3], r[4])
 with open('work/tools/fam_curated.py', 'w', encoding='utf-8') as f:
     f.write('# -*- coding: utf-8 -*-\n"""נוצר ב-fam/gen_fam.py: בני משפחה של ראשונים ואחרונים, מקורא הדורות."""\n')
     f.write('NEW = ' + repr(NEW) + '\nREL = ' + repr(R) + '\n')

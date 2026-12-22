@@ -50,7 +50,7 @@
           <ol class="toc" id="erasToc"></ol>
           <div class="eras-legend">
             <p><span class="lg-spine" aria-hidden="true"></span>באמצע, בכרטיסים הצבועים: שלשלת הקבלה. עשרה דורות מאדם ועד נח ועשרה מנח ועד אברהם (אבות ה, ב), משם עד משה, וממשה עד רב אשי לפי ארבעים הדורות שמונה הרמב"ם.</p>
-            <p><span class="lg-chip" aria-hidden="true"></span>כל תקופה מצוירת כעץ משפחה: הבנים יחד מתחת לאביהם, התלמידים מתחת לרבם, והאשה ליד בעלה. הכפתור שמתחת לכרטיס (+ ומספר) פותח את הענף שלו. דמות מהתנ"ך שייכת לתקופה שבה הקשר שלה כתוב לראשונה בסדר הסיפור, ומי שנזכר רק ביוחסין שבדברי הימים מסודר לפי השבט.</p>
+            <p><span class="lg-chip" aria-hidden="true"></span>כל תקופה מצוירת כעץ משפחה: הבנים יחד מתחת לאביהם, התלמידים מתחת לרבם, והאשה ליד בעלה. ענפים קטנים פתוחים מעצמם, והכפתור שמתחת לכרטיס (+ ומספר) פותח ענף גדול. הכפתור "הצג את כולם" למעלה פותח את כל הענפים בבת אחת. דמות מהתנ"ך שייכת לתקופה שבה הקשר שלה כתוב לראשונה בסדר הסיפור, ומי שנזכר רק ביוחסין שבדברי הימים מסודר לפי השבט.</p>
             <p><span class="lg-chip lg-guess" aria-hidden="true"></span>מסגרת מקווקוות: התקופה לא כתובה, ונקבעה לפי אחיו, בן זוגו, אביו או רבו.</p>
             <p>לחיצה על שם פותחת את האילן שלו. שלוש הנקודות מראות את המקורות.</p>
           </div>
@@ -144,6 +144,10 @@
             <g id="viewport"><g id="links"></g><g id="labels"></g><g id="nodes"></g></g>
           </svg>
           <div class="era-now" id="eraNow" aria-hidden="true" hidden></div>
+          <button type="button" class="eras-all-btn eras-only" id="erasAllBtn" aria-pressed="false">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v6M12 10l-6 5M12 10l6 5M6 15v4M18 15v4M12 10v9"/></svg>
+            <span id="erasAllText">הצג את כולם</span>
+          </button>
           <div class="zoom" role="group" aria-label="הגדלה">
             <button type="button" class="icon-btn" id="zoomIn" title="הגדלה" aria-label="הגדלה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
             <button type="button" class="icon-btn" id="zoomOut" title="הקטנה" aria-label="הקטנה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>

@@ -8,6 +8,7 @@ SRC = {
     'IRS': ('אגרת רב שרירא', 'אגרת רב שרירא גאון', 'אגרת רב שרירא גאון', 'אגרת רב שרירא גאון.txt'),
     'SB':  ('שבחי הבעש"ט', 'שבחי הבעש"ט', 'שבחי הבעשט', 'שבחי הבעשט.txt'),
     'SG':  ('שם הגדולים', 'שם הגדולים, מערכת ספרים', 'שם הגדולים, מערכת ספרים', 'שם הגדולים, מערכת ספרים.txt'),
+    'MZ':  ('שם הגדולים', 'הגהות מנחם ציון', 'הגהות מנחם ציון', 'הגהות מנחם ציון.txt'),
     'YY':  ('ילקוט יוסף', 'קיצור שולחן ערוך ילקוט יוסף', 'ילקוט יוסף קיצור שולחן ערוך', 'ילקוט יוסף קיצור שולחן ערוך.txt'),
 }
 def norm(s):
@@ -64,6 +65,15 @@ def place(src, i):
             m2 = re.match(r'<h2>\s*(.*?)\s*</h2>', L[j])
             if m2: maa = m2.group(1); break
         return ', '.join(x for x in (maa, sec) if x) or 'שם הגדולים'
+    if src == 'MZ':
+        sec = maa = None
+        for j in range(i, -1, -1):
+            if sec is None:
+                m = re.match(r'<h3>\s*(.*?)\s*</h3>', L[j])
+                if m: sec = m.group(1)
+            m2 = re.match(r'<h2>\s*(.*?)\s*</h2>', L[j])
+            if m2: maa = m2.group(1); break
+        return ', '.join(x for x in (maa, sec) if x) or 'הגהות מנחם ציון'
     if src == 'YY':
         for j in range(i, -1, -1):
             m = re.match(r'<h4>\s*(.*?)\s*</h4>', L[j])

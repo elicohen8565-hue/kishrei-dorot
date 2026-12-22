@@ -525,10 +525,17 @@ async function page(opts) {
   // ענפים: בהתחלה רק הענפים הראשיים, עם כפתור פתיחה
   const nCollapsed = cards().length;
   check(nCollapsed < G.P.length && d.querySelectorAll('.era-toggle').length > 50, 'ענפים סגורים עם כפתור פתיחה: ' + nCollapsed);
-  check(cardOf('ראובן') && !cardOf('חנוך בן ראובן'), 'בני ראובן מוסתרים עד שפותחים');
-  cardOf('ראובן').querySelector('.era-toggle').dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
-  check(!!cardOf('חנוך בן ראובן') && d.body.classList.contains('mode-eras'), 'לחיצה על הכפתור פותחת את הענף של ראובן');
+  check(cardOf('ראובן') && !!cardOf('חנוך בן ראובן'), 'ענף קטן (בני ראובן) פתוח מעצמו');
+  // ענף גדול סגור: לחיצה על הכפתור פותחת אותו
+  const closed = d.querySelector('#nodes .era-toggle:not(.is-open)');
+  check(!!closed, 'יש ענף גדול סגור עם כפתור');
+  const nBefore = cards().length;
+  closed.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  check(cards().length > nBefore && d.body.classList.contains('mode-eras'), 'לחיצה על הכפתור פותחת ענף גדול');
   const LL0 = w.__kd.erasLayout();
+  const noOver = L_ => { let o = 0; const byY = {}; L_.nodes.forEach(n => (byY[n.y] = byY[n.y] || []).push(n));
+    Object.values(byY).forEach(r => { r.sort((a, b) => a.x - b.x); for (let i = 1; i < r.length; i++) if (r[i].x - r[i - 1].x < (r[i].w + r[i - 1].w) / 2 - 1) o++; }); return o; };
+  check(noOver(LL0) === 0, 'בלי חפיפות כשהענפים הקטנים פתוחים: ' + noOver(LL0));
   check(LL0.at[pid('חנוך בן ראובן')].y > LL0.at[pid('ראובן')].y, 'בני ראובן מתחתיו');
   // אשה ליד בעלה
   const nach = LL0.at[pid('נח')], naama = LL0.at[pid('נעמה אחות תובל קין')];
@@ -559,6 +566,13 @@ async function page(opts) {
   check(beside('ראובן', 'אליורם בת חוי'), 'אשת ראובן לפי ספר הישר לידו');
   d.querySelector('[data-branches=main]').click();
   check(cards().length === nCollapsed, 'חזרה לענפים הראשיים');
+  // הכפתור "הצג את כולם" על העץ
+  const ab = d.getElementById('erasAllBtn');
+  check(!!ab && ab.classList.contains('eras-only'), 'כפתור "הצג את כולם" על העץ');
+  ab.click();
+  check(cards().length === G.P.length && ab.getAttribute('aria-pressed') === 'true' && d.querySelector('[data-branches=all]').getAttribute('aria-checked') === 'true', 'הכפתור מציג את כולם');
+  ab.click();
+  check(cards().length === nCollapsed && /הצג את כולם/.test(ab.textContent), 'לחיצה שנייה חוזרת לענפים הראשיים');
   const chip = cardOf('חוה');
   check(!!chip, 'חוה בעץ התקופות');
   chip.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
@@ -588,6 +602,12 @@ async function page(opts) {
   const kal = famE('רבי בנימין זאב', 'רבי שמואל קלעי', 4);
   check(kal && /d/.test(kal.f), 'רבי שמואל קלעי חתנו של רבי בנימין זאב, בספק');
   check(G.P.filter(p => p.name.indexOf('רבי אברהם שלום') === 0).length === 2, 'שני רבי אברהם שלום נשארים נפרדים');
+  // 1.4.7: הגהות מנחם ציון, ואיחוד דמויות כפולות
+  check(!!famE('רבי קלמן האברקשטין', 'מהרש"ל (רבי שלמה לוריא)', 4), 'רבי קלמן האברקשטין חמיו של המהרש"ל');
+  check(!!famE('הט"ז (רבי דוד הלוי)', 'רבי ישעיה הלוי (בן הט"ז)', 0), 'הט"ז אביו של רבי ישעיה');
+  check(!G.P.some(p => ['רבי דוד בעל הט"ז', 'רבי יואל סירקס', 'רבי שמואל די מדינה (המהרשד"ם)', 'רבי אלחנן בר"י הזקן'].includes(p.name)), 'דמויות כפולות אוחדו');
+  check(!!famE('רשד"ם (רבי שמואל דמדינה)', 'רבי משה די מדינה (בן המהרשד"ם)', 0), 'הקשר עבר לדמות המאוחדת');
+  check(G.P.filter(p => /^רבי יהודה מפרישי/.test(p.name)).length === 2 && new Set(G.P.filter(p => /^רבי יהודה מפרישי/.test(p.name)).map(p => p.name)).size === 2, 'שני רבי יהודה מפרישי בשמות שונים');
   console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
