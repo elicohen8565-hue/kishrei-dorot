@@ -525,8 +525,8 @@ body.mode-eras .person-only { display: none !important; }
 .eras-all-btn {
   position: absolute; inset-block-start: var(--space-md); inset-inline-start: 50%; transform: translateX(50%);
   align-items: center; gap: var(--space-xs); padding: 8px 16px; min-height: 40px;
-  font: inherit; font-weight: 600; font-size: 14px; cursor: pointer;
-  color: var(--color-on-primary); background: var(--color-primary); border: 0; border-radius: 999px;
+  font: inherit; font-weight: 600; font-size: var(--text-body); cursor: pointer;
+  color: var(--color-on-primary); background: var(--color-primary); border: 0; border-radius: var(--radius);
   box-shadow: var(--shadow-floating);
 }
 .eras-all-btn svg { width: 18px; height: 18px; }
