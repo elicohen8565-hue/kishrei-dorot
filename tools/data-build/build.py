@@ -128,6 +128,12 @@ def mkrefs(L, limit=10**9):
 manual_reject = {('father','רב אבא','רב בריה'),('brother','רבי יוחנן','מר בריה דרבנא לרב'),('father','רב נתן','רב הונא'),('father','רב תחליפא','רב הונא'),
                  ('brother','רב זביד','רבי שמואל בר רב זביד')}
 disputed_pairs = set()
+NAMEFIX = {('רב יוסף', 'רב דימי בריה דרב נחמן בריה דרב יוסף'): 'רב נחמן בריה דרב יוסף',
+           ('רבא', 'רב חביבא בריה דרב יוסף בריה דרבא'): 'רב יוסף בריה דרבא',
+           ('רב פפי', 'מר זוטרא בריה דרב הונא בריה דרב פפי'): 'רב הונא בריה דרב פפי',
+           ('רבי ירמיה בר אבא', 'רב מרי בריה דרב הונא בריה דרבי ירמיה בר אבא'): 'רב הונא בריה דרב ירמיה בר אבא',
+           ('רבי סימון', 'רבי ברכיה ברבי יהודה ברבי סימון'): 'רבי יהודה בר סימון',
+           ('רבי יוסי', 'רבי נחמיה בר מר עוקבן בריה דרבי יוסי'): 'מר עוקבן בריה דרבי יוסי'}
 from names import father_of
 SATB = {(a, b) for t, a, b, refs in RAW['edges'] if t == 'satbefore'}
 for t, a, b, refs in RAW['edges']:
@@ -162,6 +168,8 @@ for t, a, b, refs in RAW['edges']:
         edge('teacher', person('C', b), person('C', a), 's' if not disp else 'd', R)
     elif t == 'nameparent':
         if SPEAK.get(a, 0) < 3: continue
+        # שם בשלושה דורות ("פלוני בריה דרב פלוני בריה דרב פלוני"): האב הוא שני השמות האחרונים ולא הסב
+        a = NAMEFIX.get((a, b), a)
         pa, pb = kin_nodes('father', a, b)
         edge('parent', pa, pb, 'n', R)
     elif t == 'quotes':      # a quotes b
