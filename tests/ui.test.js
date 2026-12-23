@@ -663,6 +663,14 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.86: 53 אמוראים ותנאים בכתיב כפול אוחדו, ואבותיהם
+  {
+    check(!G.P.some(p => ['רבי שמואל בר נחמן', 'רב נחמן ברבי יצחק', 'רבי יוסי בן זימרא', 'רבי הלל בריה דשמואל בר נחמן'].includes(p.name)), 'כתיבים כפולים של אמוראים אוחדו');
+    const kids = {}; G.E.filter(e => e.t === 0).forEach(e => { (kids[e.b] = kids[e.b] || []).push(e.a); });
+    const dbl = Object.keys(kids).filter(c => kids[c].length > 1 && [2, 4].includes(G.P[c].era) && kids[c].every(f => /\(אביו של/.test(G.P[f].name)));
+    check(dbl.length === 0, 'אין לתנא או לאמורא שני אבות בשם אחד');
+    check(G.P.find(p => p.name === 'רבי יהודה ברבי אלעאי').era === 2, 'רבי יהודה ברבי אלעאי תנא');
+  }
   // 1.4.85: כתיבים כפולים, רב סעדיה גאון
   {
     const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
