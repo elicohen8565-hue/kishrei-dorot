@@ -113,13 +113,16 @@
     return L === 2 ? 'גלגול שאחרי כן' : L + ' גלגולים אחרי';
   }
   // אילו קשתות ממשיכות את האילן למעלה ולמטה (לא שמועות)
+  // "רק מה שכתוב במפורש": בלי קשר שנלמד מצורת השם, בלי "ישב לפניו" ובלי קשר בספק
+  function strictOk(e) { return /u/.test(e.f) || !(/d/.test(e.f) || (/[ns]/.test(e.f) && !/[xh]/.test(e.f))); }
   function climbs(e, show) {
+    if (show.strict && !strictOk(e)) return false;
     return (e.t === TYPE.PARENT && show.fam) || (e.t === TYPE.TEACHER && show.tea) || (isSoul(e.t) && show.soul);
   }
 
   function neighborhood(G, focus, opts) {
     opts = opts || {};
-    var show = { fam: opts.fam !== false, tea: opts.tea !== false, quo: opts.quo !== false, soul: opts.soul !== false };
+    var show = { fam: opts.fam !== false, tea: opts.tea !== false, quo: opts.quo !== false, soul: opts.soul !== false, strict: !!opts.strict };
     var depth = opts.depth || 1;
     var caps = opts.caps || {};
     var F = G.P[focus];
@@ -145,7 +148,7 @@
     var ORDER = [TYPE.PARENT, TYPE.SPOUSE, TYPE.TEACHER, TYPE.SIBLING, TYPE.INLAW, TYPE.UNCLE, TYPE.GILGUL, TYPE.IBBUR, TYPE.NITZOTZ, TYPE.SHORESH, TYPE.QUOTE];
     ORDER.forEach(function (t) {
       ins.forEach(function (e) {
-        if (e.t !== t) return;
+        if (e.t !== t || (show.strict && !strictOk(e))) return;
         if (t === TYPE.PARENT && show.fam) add('parents', e.a, e, focus);
         else if (t === TYPE.SPOUSE && show.fam) add('spouses', e.a, e, focus);
         else if (t === TYPE.TEACHER && show.tea) add('teachers', e.a, e, focus);
@@ -156,7 +159,7 @@
         else if (isSoul(t) && show.soul) add('soulFrom', e.a, e, focus);
       });
       outs.forEach(function (e) {
-        if (e.t !== t) return;
+        if (e.t !== t || (show.strict && !strictOk(e))) return;
         if (t === TYPE.PARENT && show.fam) add('children', e.b, e, focus);
         else if (t === TYPE.SPOUSE && show.fam) add('spouses', e.b, e, focus);
         else if (t === TYPE.TEACHER && show.tea) add('students', e.b, e, focus);
@@ -419,6 +422,6 @@
 
   var api = { TYPE: TYPE, NEAR: NEAR, DEPTH_ALL: DEPTH_ALL, isSoul: isSoul, isFam: isFam, kindOfType: kindOfType, norm: norm, build: build, search: search, aliasHit: aliasHit,
     neighborhood: neighborhood, layout: layout, capOf: capOf, nodeWidth: nodeWidth, relationText: relationText, kinWord: kinWord, kinOf: kinOf,
-    flagNotes: flagNotes, isSolid: isSolid };
+    flagNotes: flagNotes, isSolid: isSolid, strictOk: strictOk };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.KDGraph = api;
 })(this);

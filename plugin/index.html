@@ -26,6 +26,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h16"/><circle cx="12" cy="5" r="1.9" fill="currentColor"/><circle cx="12" cy="12" r="1.9" fill="currentColor"/><circle cx="12" cy="19" r="1.9" fill="currentColor"/></svg>
           <span>כל הדורות</span>
         </button>
+        <button type="button" role="tab" class="mode" data-mode="list" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 4.5h1.5V8M3.8 8h3.4"/><path d="M3.8 14.2c.4-.6 1-.9 1.6-.9.8 0 1.4.5 1.4 1.2 0 1.3-3 2-3 3.5h3.1"/></svg>
+          <span>סדר הדורות</span>
+        </button>
       </div>
       <button type="button" class="topbar-btn" id="sideBtn" aria-controls="side" aria-expanded="true" title="הצגת הלוח והסתרתו">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><path d="M14.5 4.5v15"/></svg>
@@ -97,6 +101,10 @@
             <button type="button" class="toggle" data-filter="soul" aria-pressed="false"><span class="sw sw-soul" aria-hidden="true"></span><span class="toggle-text">גלגולי נשמות<small>לפי שער הגלגולים</small></span><span class="tick" aria-hidden="true"></span></button>
             <button type="button" class="toggle" data-filter="quo" aria-pressed="true"><span class="sw sw-quo" aria-hidden="true"></span><span class="toggle-text">אמר בשם</span><span class="tick" aria-hidden="true"></span></button>
           </div>
+          <button type="button" class="toggle toggle-strict person-only" data-filter="strict" aria-pressed="false" title="מסתיר קשר שנלמד רק מצורת השם (למשל &quot;בר&quot;), קשר של &quot;ישב לפניו&quot;, וקשר שיש בו ספק">
+            <span class="sw sw-strict" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.2-3 7.6-7 9-4-1.4-7-4.8-7-9V6z"/><path d="m8.8 12.2 2.2 2.2 4.4-4.6"/></svg></span>
+            <span class="toggle-text">רק מה שכתוב במפורש<small>בלי קשר שנלמד מצורת השם או שיש בו ספק</small></span><span class="tick" aria-hidden="true"></span>
+          </button>
         </section>
 
         <section class="side-sec person-only" aria-labelledby="depthTitle">
@@ -140,6 +148,26 @@
       </aside>
 
       <main class="stage" id="stage">
+        <div class="list-view" id="listView" role="region" aria-label="סדר הדורות" hidden>
+          <div class="lv-head">
+            <div class="lv-head-text">
+              <h2 class="lv-title">סדר הדורות</h2>
+              <p class="lv-sub">כל הדמויות, מאדם הראשון ועד דורנו. שנת לידה כתובה רק אצל מעטים, ולכן הסדר הוא לפי התקופה, ובתוכה לפי השנה שבה סדר הדורות מזכיר כל אחד. בתנ"ך לפי המקום שבו הוא נזכר לראשונה בסיפור, ובתנאים ובאמוראים האב והרב לפני הבן והתלמיד.</p>
+            </div>
+            <div class="lv-tools">
+              <label class="lv-filter">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+                <input id="lvFilter" type="search" autocomplete="off" spellcheck="false" placeholder="סינון הרשימה לפי שם" aria-label="סינון הרשימה לפי שם">
+              </label>
+              <span class="lv-count" id="lvCount" aria-live="polite"></span>
+            </div>
+          </div>
+          <div class="lv-body" id="lvBody" tabindex="-1"></div>
+          <p class="lv-empty" id="lvEmpty" hidden>אין ברשימה שם כזה.</p>
+          <button type="button" class="lv-top" id="lvTop" hidden title="לראש הרשימה" aria-label="לראש הרשימה">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>
+          </button>
+        </div>
         <div class="canvas" id="canvas" tabindex="0" aria-label="אילן הקשרים. גרירה או שתי אצבעות להזזה, צביטה או Ctrl עם גלגלת להגדלה">
           <svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="focusName">
             <g id="viewport"><g id="links"></g><g id="labels"></g><g id="nodes"></g></g>
@@ -222,6 +250,7 @@
   <script src="js/data.js"></script>
   <script src="js/graph.js"></script>
   <script src="js/eras.js"></script>
+  <script src="js/order.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

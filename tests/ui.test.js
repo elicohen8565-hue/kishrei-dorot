@@ -130,7 +130,7 @@ async function page(opts) {
   w.Element.prototype.getBoundingClientRect = function () { return { left: 100, top: 100, right: 130, bottom: 130, width: this.id === 'canvas' ? 1000 : 30, height: this.id === 'canvas' ? 700 : 30 }; };
   w.SVGElement.prototype.getBoundingClientRect = w.Element.prototype.getBoundingClientRect;
   mockHost(w, opts);
-  for (const f of ['js/theme.js', 'js/data.js', 'js/graph.js', 'js/eras.js', 'js/app.js']) w.eval(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/if \(typeof module !== 'undefined' && module.exports\) module\.exports = api;\s*else /, ''));
+  for (const f of ['js/theme.js', 'js/data.js', 'js/graph.js', 'js/eras.js', 'js/order.js', 'js/app.js']) w.eval(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/if \(typeof module !== 'undefined' && module.exports\) module\.exports = api;\s*else /, ''));
   w.Otzaria._emit('plugin.boot', { theme: { mode: 'dark', colorScheme: { primary: '#d0bcff', onPrimary: '#381e72' } } });
   await new Promise(r => setTimeout(r, 30));
   return w;
@@ -588,6 +588,37 @@ async function page(opts) {
   check(d.body.classList.contains('mode-eras'), 'חיפוש בתוך "כל הדורות" נשאר שם ומראה את מקומו');
   d.querySelector('[data-mode=person]').click();
   check(!d.body.classList.contains('mode-eras') && d.querySelectorAll('#nodes .node').length > 0, 'חזרה לאילן של דמות');
+  // 1.4.109: לשונית "סדר הדורות"
+  d.querySelector('[data-mode=list]').click();
+  const lvRows = () => Array.from(d.querySelectorAll('#lvBody .lv-row'));
+  check(d.body.classList.contains('mode-list') && !d.getElementById('listView').hidden && lvRows().length === G.P.length, 'סדר הדורות: כל הדמויות ברשימה אחת');
+  const lvIdx = n => lvRows().findIndex(b => G.P[+b.getAttribute('data-p')].name === n);
+  check(lvIdx('אדם') === 0 && lvIdx('אברהם') < lvIdx('יצחק') && lvIdx('יצחק') < lvIdx('יעקב') && lvIdx('משה') < lvIdx('דוד'), 'סדר הדורות: אדם ראשון, אברהם לפני יצחק ויעקב, משה לפני דוד');
+  check(lvIdx('הלל') < lvIdx('רבי עקיבא') && lvIdx('רבי עקיבא') < lvIdx('רב אשי') && lvIdx('רב אשי') < lvIdx('רב האי גאון') && lvIdx('רב האי גאון') < lvIdx('רש"י') && lvIdx('רש"י') < lvIdx('רבי חיים ויטאל'), 'סדר הדורות: הלל, רבי עקיבא, רב אשי, רב האי גאון, רש"י, רבי חיים ויטאל');
+  check(lvIdx('רבן גמליאל הזקן') < lvIdx('רבן גמליאל דיבנה'), 'סדר הדורות: האב לפני הבן בתקופה שאין בה שנים');
+  const KO = w.KDOrder;
+  check(KO.hebYear(4856) === 'ד\'תתנ"ו' && KO.hebYear(5276) === 'ה\'רע"ו' && KO.hebYear(5015) === 'ה\'ט"ו', 'שנה עברית');
+  const lf = d.getElementById('lvFilter'); lf.value = 'רבי עקיבא'; lf.dispatchEvent(new w.Event('input'));
+  await new Promise(r => setTimeout(r, 200));
+  const vis = lvRows().filter(b => !b.parentNode.hidden);
+  check(vis.length > 0 && vis.length < 20 && vis.some(b => G.P[+b.getAttribute('data-p')].name === 'רבי עקיבא'), 'סדר הדורות: סינון לפי שם');
+  lf.value = ''; lf.dispatchEvent(new w.Event('input')); await new Promise(r => setTimeout(r, 200));
+  const rowAk = lvRows()[lvIdx('רבי עקיבא')]; rowAk.click();
+  check(!d.body.classList.contains('mode-list') && d.getElementById('focusName').textContent === 'רבי עקיבא', 'סדר הדורות: לחיצה על שם פותחת את האילן שלו');
+  d.querySelector('[data-mode=list]').click();
+  const q3 = d.getElementById('q'); q3.value = 'הלל'; q3.dispatchEvent(new w.Event('input'));
+  q3.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' }));
+  check(d.body.classList.contains('mode-list') && d.querySelector('#lvBody .is-flash'), 'חיפוש בתוך סדר הדורות מראה את מקומו ברשימה');
+  d.querySelector('[data-mode=person]').click();
+  // 1.4.109: מדד אמינות ו"רק מה שכתוב במפורש"
+  const qy = d.getElementById('q'); qy.value = 'רבה בר רב הונא'; qy.dispatchEvent(new w.Event('input')); qy.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' }));
+  check(d.getElementById('focusName').textContent.indexOf('רבה בר רב הונא') === 0 && /לפי צורת השם/.test(d.querySelector('#focusFacts .trust').textContent), 'מדד אמינות בכרטיס: קשר לפי צורת השם');
+  const hasNode = n => Array.from(d.querySelectorAll('#nodes .node')).some(g => g.textContent.indexOf(n) >= 0);
+  check(hasNode('רב הונא'), 'לפני הסינון: אביו רב הונא באילן');
+  d.querySelector('[data-filter=strict]').click();
+  check(d.querySelector('[data-filter=strict]').getAttribute('aria-pressed') === 'true' && !Array.from(d.querySelectorAll('#nodes .node')).some(g => /^רב הונא/.test(g.textContent.trim())), 'רק מה שכתוב במפורש: הקשר לפי צורת השם מוסתר');
+  d.querySelector('[data-filter=strict]').click();
+  check(KG.strictOk({ f: 'x' }) && KG.strictOk({ f: 'h' }) && !KG.strictOk({ f: 'n' }) && !KG.strictOk({ f: 'xd' }) && KG.strictOk({ f: 'nx' }) && !KG.strictOk({ f: 's' }), 'מה נחשב "כתוב במפורש"');
   // 1.4.3: דמויות מהמפתח של סדר הדורות
   check(G.P.length > 4000 && G.P.some(p => p.name === 'רבי יעקב מקורסין'), 'דמויות חדשות מהמפתח של סדר הדורות');
   w.__kd.setFocus(find('רבי יעקב מקורסין').i, true);
@@ -662,6 +693,14 @@ async function page(opts) {
     check(!DATA.persons.some((p, i) => p[0].includes(' (אביו של ') && !deg.get(i)), 'אין אב מצורת השם בלי שום קשר');
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
+  }
+  // 1.4.109: שם הר"ן, משפחת טריווש
+  {
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    const ran = find('הר"ן (רבינו נסים בר ראובן גירונדי)');
+    check(!!ran && ran.aka.some(a => a.name === 'רבינו נסים בר ראובן גרונדי'), 'הר"ן: רבינו נסים בר ראובן גירונדי');
+    check(!G.P.some(p => /^רבי ניסן ברבי ראובן/.test(p.name) || /^רבי ניסן בעל הדרשות/.test(p.name)) && !!find('רבי נסים בעל הדרשות'), 'אין "ניסן" במקום "נסים"');
+    check(!!fE('רבי הירץ (אבי רבי אליעזר טריווש)', 'רבי אליעזר טריווש', 0) && !!fE('רבי אליעזר טריווש', 'רבי נפתלי טריווש', 0), 'משפחת טריווש: הירץ, אליעזר, נפתלי');
   }
   // 1.4.108: דמא, שמות ירושלמי
   {
@@ -985,7 +1024,7 @@ async function page(opts) {
     const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
     check(!!fE('רבי שמואל (אבי הב"ח)', 'הב"ח (רבי יואל סירקיש)', 0), 'אביו של הב"ח');
     check(!!fE('רבי יעקב (אבי הרי"ף)', 'הרי"ף', 0), 'אביו של הרי"ף');
-    check(!!fE('רבי נפתלי טריווש', 'רבי אליעזר טריווש', 0), 'רבי נפתלי טריווש אבי רבי אליעזר');
+    check(!!fE('רבי נפתלי טריווש', 'רבי אליעזר ברבי נפתלי טריווש (מביא לדפוס יסוד שירים)', 0), 'רבי נפתלי טריווש אבי רבי אליעזר (מביא לדפוס יסוד שירים)');
     check(!G.P.some(p => p.name === 'רבי יצחק ברפת' || p.name === 'רבי שמואל ולאנסי'), 'כפילויות הריב"ש ורבי שמואל ולנסי אוחדו');
   }
   // 1.4.69: אחי המהר"ל ודודם, דודו של הרמ"א

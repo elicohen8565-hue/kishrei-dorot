@@ -12,7 +12,7 @@
   var state = {
     focus: null,
     history: [],
-    show: { fam: true, tea: true, quo: true, soul: false },
+    show: { fam: true, tea: true, quo: true, soul: false, strict: false },
     depth: 2,
     caps: {},
     view: { x: 0, y: 0, k: 1 },
@@ -65,7 +65,7 @@
      'bubbleTitle', 'bubbleBody', 'bubbleFocus', 'toast', 'fixPersonBtn', 'fixDlg', 'fixForm', 'fixAbout', 'fixText', 'fixSrc', 'fixCancel',
      'fixCount', 'fixEmpty', 'fixList', 'fixRepo', 'fixSend', 'fixReport', 'editPersonBtn', 'addPersonBtn', 'editDlg', 'editTitle', 'editName', 'editRename',
      'editRelType', 'editRelName', 'editRelFem', 'editRelSrc', 'editRelAdd', 'editRels', 'editDelPerson', 'editClose', 'editNames', 'editNewBox',
-     'editNewName', 'editNewFem', 'editNewAdd', 'editMain', 'erasToc', 'eraNow', 'zoomPct', 'tip'].forEach(function (id) { el[id] = $(id); });
+     'editNewName', 'editNewFem', 'editNewAdd', 'editMain', 'erasToc', 'eraNow', 'zoomPct', 'tip', 'listView', 'lvBody', 'lvFilter', 'lvCount', 'lvEmpty', 'lvTop'].forEach(function (id) { el[id] = $(id); });
 
     var nPeople = G.P.length, nEdges = G.E.length;
     var nRefs = G.E.reduce(function (s, e) { return s + e.n; }, 0);
@@ -85,7 +85,7 @@
       eb.addEventListener('click', function () { setMode('eras'); save(); });
       el.quick.parentNode.appendChild(eb);
     }
-    bindSearch(); bindFilters(); bindFolds(); bindCanvas(); bindBubble(); bindEdits(); bindModes();
+    bindSearch(); bindFilters(); bindFolds(); bindCanvas(); bindBubble(); bindEdits(); bindModes(); bindList();
     var fixesLoaded = bindFixes();
     el.backBtn.addEventListener('click', goBack);
     el.focusEra.addEventListener('click', function () { if (state.focus != null) showInEras(state.focus); });
@@ -114,13 +114,14 @@
       var v = s && (s.value !== undefined ? s.value : s);
       if (v && typeof v === 'object') {
         // בגרסה 1.2.0 הגלגולים מוסתרים כברירת מחדל: מצב שנשמר בגרסה קודמת לא מדליק אותם
-        if (v.show) state.show = { fam: v.show.fam !== false, tea: v.show.tea !== false, quo: v.show.quo !== false, soul: v.sv === 2 && v.show.soul === true };
+        if (v.show) state.show = { fam: v.show.fam !== false, tea: v.show.tea !== false, quo: v.show.quo !== false, soul: v.sv === 2 && v.show.soul === true, strict: v.show.strict === true };
         if (DEPTHS.indexOf(v.depth) >= 0) state.depth = v.depth;
         if (v.side === false) setSide(false);
         syncFilters();
         var p = v.focus != null ? byName(v.focus) : null;
         if (p != null) { state.focus = p; }
         if (v.mode === 'eras' && ER) setMode('eras');
+        else if (v.mode === 'list' && ER && window.KDOrder) setMode('list');
         else if (p != null) setFocus(p, false);
       }
     });
@@ -194,6 +195,7 @@
   function pick(i) {
     closeSuggest(); el.q.value = ''; el.q.blur();
     if (state.mode === 'eras' && bandOf(i) >= 0) { if (state.focus !== i) { if (state.focus != null) state.history.push(state.focus); state.focus = i; } showInEras(i); return; }
+    if (state.mode === 'list' && bandOf(i) >= 0) { if (state.focus !== i) { if (state.focus != null) state.history.push(state.focus); state.focus = i; } showInList(i); return; }
     setFocus(i, true);
   }
 
@@ -245,6 +247,29 @@
     if (solo) { var sb = G.books[solo[1]] || {}; out.push('נמנה בין ' + (bandTitle(i) || 'חכמי תקופתו') + ' ב' + (sb.n || 'מקור') + ': "' + solo[4] + '"'); }
     if (c.quoBy) out.push(c.quoBy + ' אומרים בשמו');
     return out;
+  }
+
+  // מדד האמינות של הקשרים שלו (בלי "אמר בשם", שהוא מנין מקומות ולא קשר)
+  function trustOf(F) {
+    var c = { ok: 0, name: 0, doubt: 0 };
+    F.inn.concat(F.out).forEach(function (e) {
+      if (e.t === T.QUOTE || /u/.test(e.f)) return;
+      if (/d/.test(e.f)) c.doubt++; else if (/[xh]/.test(e.f)) c.ok++; else c.name++;
+    });
+    c.all = c.ok + c.name + c.doubt; return c;
+  }
+  function renderTrust(F) {
+    var c = trustOf(F); if (!c.all) return;
+    var li = document.createElement('li'); li.className = 'trust';
+    var bar = document.createElement('span'); bar.className = 'trust-bar'; bar.setAttribute('aria-hidden', 'true');
+    [['ok', c.ok], ['name', c.name], ['doubt', c.doubt]].forEach(function (x) { if (!x[1]) return; var s = document.createElement('span'); s.className = 'trust-' + x[0]; s.style.flexGrow = x[1]; bar.appendChild(s); });
+    var t = document.createElement('span'); t.className = 'trust-text';
+    var parts = [c.ok === c.all ? (c.all === 1 ? 'הקשר שלו כתוב במפורש במקור' : 'כל ' + c.all + ' הקשרים שלו כתובים במפורש במקור') : c.ok + ' מתוך ' + c.all + ' קשרים כתובים במפורש'];
+    if (c.name) parts.push(c.name + ' לפי צורת השם או "ישב לפניו"');
+    if (c.doubt) parts.push(c.doubt + ' בספק');
+    t.textContent = parts.join(' · ');
+    li.title = 'כתוב במפורש: לשון המקור אומרת את הקשר. לפי צורת השם: למשל "בר" או "בריה ד". בספק: במקור יש נוסח אחר או שהמחבר הסתפק. הקשרים שאינם במפורש מצוירים בקו מקווקו, ואפשר להסתיר אותם ב"רק מה שכתוב במפורש".';
+    li.appendChild(bar); li.appendChild(t); el.focusFacts.appendChild(li);
   }
 
   // השם שבכותרת, ומתחתיו "נקרא גם" ו"כינויים". שם שבסוגריים שאינו תיאור קרבה (כמו "אביו של") הוא שם נוסף
@@ -308,7 +333,8 @@
   // ---------------------------------------------------------------- כל הדורות
   function bindModes() {
     Array.prototype.forEach.call(document.querySelectorAll('[data-mode]'), function (b) {
-      if (!ER && b.getAttribute('data-mode') === 'eras') { b.hidden = true; return; }
+      if (!ER && (b.getAttribute('data-mode') === 'eras' || b.getAttribute('data-mode') === 'list')) { b.hidden = true; return; }
+      if (!window.KDOrder && b.getAttribute('data-mode') === 'list') { b.hidden = true; return; }
       b.addEventListener('click', function () { setMode(b.getAttribute('data-mode')); save(); });
     });
     if (!ER) return;
@@ -365,12 +391,137 @@
       b.setAttribute('aria-selected', String(b.getAttribute('data-mode') === m));
     });
     el.eraNow.hidden = m !== 'eras';
+    document.body.classList.toggle('mode-list', m === 'list');
+    if (el.listView) el.listView.hidden = m !== 'list';
   }
   function setMode(m) {
     if (m === 'eras' && !ER) m = 'person';
+    if (m === 'list' && !window.KDOrder) m = 'person';
     setModeOnly(m);
     closeBubble(true);
-    if (m === 'eras') renderEras(); else render(true);
+    if (m === 'eras') renderEras(); else if (m === 'list') renderList(); else render(true);
+  }
+
+  // ---------------------------------------------------------------- סדר הדורות: כל הדמויות ברשימה אחת, מהמוקדם למאוחר
+  var OR = null, listBuilt = false, listRows = [], listSecs = [];
+  function renderList() {
+    el.bubble.hidden = true;
+    var first = !listBuilt;
+    if (!listBuilt) buildList();
+    syncListToc();
+    // בפעם הראשונה: הרשימה נפתחת במקומו של מי שהיה פתוח
+    if (first && state.focus != null) setTimeout(function () { if (state.mode === 'list' && !el.lvFilter.value) showInList(state.focus); }, 60);
+  }
+  function lvRow(p, num) {
+    var li = document.createElement('li');
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'lv-row'; b.setAttribute('data-p', p);
+    var sp = splitName(G.P[p].name), role = (eraRole(p) || {}).text || '';
+    var y = OR.yearOf[p], sp2 = OR.spineRow[p] != null;
+    b.innerHTML = '<span class="lv-num"></span><span class="lv-main"><span class="lv-name"></span><span class="lv-role"></span></span><span class="lv-chips"></span>';
+    b.children[0].textContent = num ? fmt(num) : '';
+    b.children[1].children[0].textContent = sp.main;
+    b.children[1].children[1].textContent = [sp.extra, role].filter(Boolean).join(' · ');
+    if (!b.children[1].children[1].textContent) b.children[1].removeChild(b.children[1].children[1]);
+    if (sp2) { var c1 = document.createElement('span'); c1.className = 'lv-chip lv-spine'; c1.textContent = 'שלשלת הקבלה'; c1.title = 'מדורות השלשלת, עשרה דורות מאדם ועד נח וממשה עד רב אשי'; b.children[2].appendChild(c1); }
+    if (y) { var c2 = document.createElement('span'); c2.className = 'lv-chip lv-year'; c2.textContent = KDOrder.hebYear(y); c2.title = 'השנה שסדר הדורות כותב אצלו (בדרך כלל זמן פעילותו, לא שנת לידתו)'; b.children[2].appendChild(c2); }
+    if (G.P[p].fem) b.classList.add('is-fem');
+    b.setAttribute('aria-label', (num ? num + '. ' : '') + G.P[p].name + (role ? ', ' + role : '') + (y ? ', שנת ' + KDOrder.hebYear(y) : ''));
+    li.appendChild(b);
+    var keys = [G.P[p].key].concat(G.P[p].aka.map(function (a) { return a.key; })).join(' | ');
+    listRows.push({ li: li, keys: keys, p: p });
+    return li;
+  }
+  function buildList() {
+    OR = OR || KDOrder.build(G);
+    listBuilt = true; listRows = []; listSecs = [];
+    var body = el.lvBody; body.innerHTML = '';
+    var num = 0, frag = document.createDocumentFragment();
+    OR.sections.forEach(function (S) {
+      var sec = document.createElement('section'); sec.className = 'lv-sec'; sec.setAttribute('data-band', S.band);
+      var h = document.createElement('header'); h.className = 'lv-band';
+      h.innerHTML = '<h3 class="lv-band-title"></h3><span class="lv-band-sub"></span><span class="lv-band-n"></span>';
+      h.children[0].textContent = S.title; h.children[1].textContent = S.sub;
+      h.children[2].textContent = fmt(S.rows.length + S.rest.length);
+      sec.appendChild(h);
+      var restSet = {}; S.rest.forEach(function (p) { restSet[p] = true; });
+      var parts = S.groups ? S.groups.map(function (g) { return { title: g.title, rows: S.rows.filter(function (p) { return g.rows.indexOf(p) >= 0; }), rest: S.rest.filter(function (p) { return g.rows.indexOf(p) >= 0; }) }; })
+        : [{ title: '', rows: S.rows, rest: S.rest }];
+      parts.forEach(function (pt) {
+        if (pt.title) { var gh = document.createElement('h4'); gh.className = 'lv-group'; gh.textContent = pt.title; sec.appendChild(gh); }
+        if (pt.rows.length) {
+          var ol = document.createElement('ol'); ol.className = 'lv-list';
+          pt.rows.forEach(function (p) { ol.appendChild(lvRow(p, ++num)); });
+          sec.appendChild(ol);
+        }
+        if (pt.rest.length) {
+          var rh = document.createElement('h4'); rh.className = 'lv-group lv-rest';
+          rh.textContent = 'בלי קשר שקובע את מקומם בתוך התקופה, לפי א"ב';
+          sec.appendChild(rh);
+          var ol2 = document.createElement('ol'); ol2.className = 'lv-list lv-list-rest';
+          pt.rest.forEach(function (p) { ol2.appendChild(lvRow(p, 0)); });
+          sec.appendChild(ol2);
+        }
+      });
+      listSecs.push({ el: sec, band: S.band });
+      frag.appendChild(sec);
+    });
+    body.appendChild(frag);
+    el.lvCount.textContent = fmt(listRows.length) + ' דמויות';
+  }
+  function filterList() {
+    var q = KG.norm(el.lvFilter.value), n = 0;
+    listRows.forEach(function (r) { var on = !q || r.keys.indexOf(q) >= 0; r.li.hidden = !on; if (on) n++; });
+    listSecs.forEach(function (S) {
+      var any = false;
+      Array.prototype.forEach.call(S.el.querySelectorAll('ol'), function (ol) {
+        var vis = Array.prototype.some.call(ol.children, function (li) { return !li.hidden; });
+        ol.hidden = !vis; var prev = ol.previousElementSibling;
+        if (prev && prev.classList.contains('lv-group')) prev.hidden = !vis && !(prev.nextElementSibling && prev.nextElementSibling.tagName === 'OL' && !prev.nextElementSibling.hidden);
+        if (vis) any = true;
+      });
+      S.el.hidden = !any;
+    });
+    el.lvCount.textContent = q ? fmt(n) + ' מתוך ' + fmt(listRows.length) : fmt(listRows.length) + ' דמויות';
+    el.lvEmpty.hidden = n > 0;
+    syncListToc();
+  }
+  function lvScroll(top) { if (el.lvBody.scrollTo) el.lvBody.scrollTo({ top: top, behavior: 'smooth' }); else el.lvBody.scrollTop = top; }
+  function scrollListToBand(bi) {
+    var S = listSecs.filter(function (x) { return x.band === bi; })[0]; if (!S || S.el.hidden) return;
+    lvScroll(S.el.offsetTop - el.lvBody.offsetTop);
+  }
+  function showInList(p) {
+    if (state.mode !== 'list') setMode('list');
+    if (el.lvFilter.value) { el.lvFilter.value = ''; filterList(); }
+    var b = el.lvBody.querySelector('.lv-row[data-p="' + p + '"]'); if (!b) return;
+    var top = b.getBoundingClientRect().top - el.lvBody.getBoundingClientRect().top + el.lvBody.scrollTop - el.lvBody.clientHeight * 0.35;
+    lvScroll(Math.max(0, top));
+    b.classList.add('is-flash'); setTimeout(function () { b.classList.remove('is-flash'); }, 2400);
+    b.focus({ preventScroll: true });
+  }
+  var listTocBand = -2;
+  function syncListToc() {
+    if (state.mode !== 'list' || !el.erasToc) return;
+    var y = el.lvBody.scrollTop + 8, cur = -1;
+    listSecs.forEach(function (S) { if (!S.el.hidden && S.el.offsetTop - el.lvBody.offsetTop <= y) cur = S.band; });
+    if (cur < 0 && listSecs.length) cur = listSecs[0].band;
+    if (cur === listTocBand) return; listTocBand = cur;
+    Array.prototype.forEach.call(el.erasToc.querySelectorAll('.toc-item'), function (b) { b.classList.toggle('is-current', +b.getAttribute('data-band') === cur); });
+  }
+  function bindList() {
+    if (!el.listView) return;
+    el.lvBody.addEventListener('click', function (e) {
+      var b = e.target.closest && e.target.closest('.lv-row'); if (!b) return;
+      setFocus(+b.getAttribute('data-p'), true);
+    });
+    var t = null;
+    el.lvFilter.addEventListener('input', function () { clearTimeout(t); t = setTimeout(filterList, 120); });
+    el.lvFilter.addEventListener('keydown', function (e) { if (e.key === 'Escape' && el.lvFilter.value) { e.stopPropagation(); el.lvFilter.value = ''; filterList(); } });
+    var raf = 0;
+    el.lvBody.addEventListener('scroll', function () {
+      if (raf) return; raf = requestAnimationFrame(function () { raf = 0; syncListToc(); el.lvTop.hidden = el.lvBody.scrollTop < 600; });
+    }, { passive: true });
+    el.lvTop.addEventListener('click', function () { lvScroll(0); });
   }
   function eraRefLabel(r) {
     var bk = G.books[r[0]] || {};
@@ -386,7 +537,7 @@
       var b = document.createElement('button'); b.type = 'button'; b.className = 'toc-item'; b.setAttribute('data-band', B.i);
       b.innerHTML = '<span class="toc-title"></span><span class="toc-n"></span>';
       b.firstChild.textContent = B.title; b.lastChild.textContent = fmt(B.count);
-      b.addEventListener('click', function () { if (state.mode !== 'eras') setMode('eras'); scrollToBand(B.i); });
+      b.addEventListener('click', function () { if (state.mode === 'list') { scrollListToBand(B.i); return; } if (state.mode !== 'eras') setMode('eras'); scrollToBand(B.i); });
       li.appendChild(b); el.erasToc.appendChild(li);
     });
   }
@@ -668,10 +819,11 @@
       sbtn.addEventListener('click', function () { openSource(G.books[solo[1]], solo[2], solo[3]).then(function (ok) { if (!ok) toast('לא מצאתי את "' + G.books[solo[1]].n + '" בספרייה שלך.'); }); });
       li2.appendChild(sbtn); el.focusFacts.appendChild(li2);
     }
+    renderTrust(F);
     renderAka(F);
     el.backBtn.disabled = !state.history.length;
 
-    var groups = KG.neighborhood(G, state.focus, { fam: state.show.fam, tea: state.show.tea, quo: state.show.quo, soul: state.show.soul, depth: state.depth, caps: state.caps });
+    var groups = KG.neighborhood(G, state.focus, { fam: state.show.fam, tea: state.show.tea, quo: state.show.quo, soul: state.show.soul, strict: state.show.strict, depth: state.depth, caps: state.caps });
     var L = KG.layout(G, state.focus, groups, state.caps, function (p, it, key) { return it ? roleLabel({ p: p, item: it, group: key }) : (bandTitle(p) || G.eras[G.P[p].era] || ''); }, state.depth);
     state.lastLayout = L;
     clear();
@@ -1201,7 +1353,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.108';
+  var VERSION = '1.4.109';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };
