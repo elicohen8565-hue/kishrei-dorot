@@ -694,6 +694,12 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.114: שנות פטירה לגדולים מרכזיים, עם הדעות השונות
+  {
+    const inf = (n, k) => (DATA.info || []).filter(x => G.P[x[0]].name === n && x[1] === k);
+    check(inf('הרא"ש', 'death_year').length === 1 && /פ"א/.test(inf('הרא"ש', 'death_year')[0][5] || ''), 'הרא"ש: פ"ח, ובהערה גם פ"א');
+    check(inf('רב חנניה גאון (אביו של רב שרירא)', 'death_year').length === 0, 'שנה מחושבת עם ט"ס לא נכנסה');
+  }
   // 1.4.113: ספרים משם הגדולים, שבחי הר"ן
   {
     const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);

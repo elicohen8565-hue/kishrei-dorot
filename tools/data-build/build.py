@@ -870,7 +870,9 @@ data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL
 _IF = {'סדר הדורות.txt': 'SH', 'קורא הדורות.txt': 'KH', 'שם הגדולים, מערכת ספרים.txt': 'SG', 'הגהות שארית ציון.txt': 'SZ', 'הגהות מנחם ציון.txt': 'MZ',
        'קונטרס פליטת ספרים.txt': 'PF', 'שבחי הבעשט.txt': 'SB', 'geonim_harkavy.txt': 'TGH', 'geonim_shaarei.txt': 'TGS', 'geonim_musafia.txt': 'TGM',
        'chayei_moharan.txt': 'CM', 'midbar_kedemot.txt': 'MK', 'ein_zocher.txt': 'EZ', 'devash_lefi.txt': 'DL', 'shivchei_haran.txt': 'SHR', 'שבחי הרן.txt': 'SHR'}
-_INFO_SKIP = {'רבו ללמוד ממנו נפטר ה"ב צ"ב'}
+_INFO_SKIP = {'רבו ללמוד ממנו נפטר ה"ב צ"ב',
+              # השנה מחושבת ובשורה כתוב ט"ס: לא מספיק מפורש
+              'רב חנינא (אביו של רש"ג) גאון בריה דרב מר יהודה גאון מלך בפומבדיתא טבת תרצ"ח ג\' שנים ומחצה, ובת\' רש"ג יוחסין כתב ה\' שנים ט"ס דהרי כתב ומת רנ"ד (ר"ל לשטרות) דהוי ד"א תש"ב'}
 # פרטים שסותרים מקור אחר: לא מציגים (רש"י: לפי סדר הדורות נולד ת"ת ונפטר תתס"ה, כלומר ס"ה שנים)
 _INFO_DROP = {('רש"י', 'age', 'קורא הדורות.txt'),
               ('רבי יוסף אבן מיגש', 'birth_year', 'סדר הדורות.txt'), ('האר"י', 'age', 'קורא הדורות.txt')}
@@ -905,7 +907,7 @@ def _info_val(kind, v, person=''):
 def _info_note(person, kind, note):
     if (person, kind) in _INFO_NOTE: return _INFO_NOTE[(person, kind)]
     note = (note or '').split(';')[0].strip()
-    return note if re.match(r'^(בשם |מפי |בסדר הדורות במקום אחר|שם מובאת)', note) else ''
+    return note if re.match(r'^(בשם |מפי |בסדר הדורות במקום אחר|בסדר הדורות מובא גם|בקורא הדורות מובא גם|שם מובאת)', note) else ''
 _byname = {}
 for _pid in ids: _byname.setdefault(P[_pid]['n'], []).append(_pid)
 info, _seen, _miss = [], set(), 0
