@@ -689,3 +689,4 @@ body.mode-list .person-only, body.mode-list .seg-branches, body.mode-list #erasL
 .trust-name { background: color-mix(in srgb, var(--color-primary) 35%, var(--color-outline-variant)); }
 .trust-doubt { background: var(--color-error); }
 .trust-text { font-size: var(--text-micro); color: var(--color-on-surface-variant); line-height: 1.45; }
+body.mode-list .not-list { display: none !important; }
