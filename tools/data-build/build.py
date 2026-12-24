@@ -871,6 +871,41 @@ _IF = {'סדר הדורות.txt': 'SH', 'קורא הדורות.txt': 'KH', 'שם
        'קונטרס פליטת ספרים.txt': 'PF', 'שבחי הבעשט.txt': 'SB', 'geonim_harkavy.txt': 'TGH', 'geonim_shaarei.txt': 'TGS', 'geonim_musafia.txt': 'TGM',
        'chayei_moharan.txt': 'CM', 'midbar_kedemot.txt': 'MK', 'ein_zocher.txt': 'EZ', 'devash_lefi.txt': 'DL'}
 _INFO_SKIP = {'רבו ללמוד ממנו נפטר ה"ב צ"ב'}
+# פרטים שסותרים מקור אחר: לא מציגים (רש"י: לפי סדר הדורות נולד ת"ת ונפטר תתס"ה, כלומר ס"ה שנים)
+_INFO_DROP = {('רש"י', 'age', 'קורא הדורות.txt'),
+              ('רבי יוסף אבן מיגש', 'birth_year', 'סדר הדורות.txt'), ('האר"י', 'age', 'קורא הדורות.txt')}
+_INFO_VAL = {('רש"י', 'death_year'): 'ד\'תתס"ה'}
+# הערה שמוצגת בכרטיס (במקום הערת העבודה של החיפוש); '' = בלי הערה
+_INFO_NOTE = {
+    ('רבי יוסף אבן מיגש', 'death_year'): '', ('רבי טודרוס הלוי (בן אחי הרמ"ה)', 'death_year'): '',
+    ('רבנו שמשון בר צדוק (בעל התשב"ץ)', 'death_year'): '', ('רבי מנחם בן זרח (בעל צדה לדרך)', 'death_year'): '',
+    ('רבן יוחנן בן זכאי', 'death_year'): '', ('רב מנחם גאון (בר רב יוסף)', 'death_year'): '',
+    ('רבי אשר הכהן בן ארדוט', 'death_year'): '', ('רבי שלמה הלוי הבחור', 'death_year'): '',
+    ('הרי"ף', 'death_year'): 'בסדר הדורות מובא גם שיש אומרים שנפטר ד"א תתפ"ג',
+    ('הראב"ד הראשון (רבי אברהם הלוי בן דוד, בעל ספר הקבלה)', 'death_year'): 'נהרג על קידוש ה\'',
+    ('רבנו אלחנן (בן ר"י הזקן)', 'death_year'): 'נהרג על קידוש ה\'. במפתח של סדר הדורות כתוב תתקס"ד',
+    ('המרדכי (רבי מרדכי בן הלל)', 'death_year'): 'נהרג על קידוש ה\' בנירנברג',
+    ('רבי עובדיה ברטנורא', 'death_year'): 'נפטר בארץ ישראל', ('רבי משה בזולי', 'death_year'): 'נפטר בארץ ישראל',
+    ('רבי עקיבא', 'death_year'): 'מעשרה הרוגי מלכות. בסדר הדורות מובא גם שיש אומרים שנהרג ג"א תתק"א',
+    ('רש"י', 'death_year'): 'בקורא הדורות כתוב שחי ע"ה שנים',
+}
+_HN = [(400, 'ת'), (300, 'ש'), (200, 'ר'), (100, 'ק'), (90, 'צ'), (80, 'פ'), (70, 'ע'), (60, 'ס'), (50, 'נ'), (40, 'מ'), (30, 'ל'), (20, 'כ'), (10, 'י'), (9, 'ט'), (8, 'ח'), (7, 'ז'), (6, 'ו'), (5, 'ה'), (4, 'ד'), (3, 'ג'), (2, 'ב'), (1, 'א')]
+def _heb_num(n):
+    t = ''
+    for v, c in _HN:
+        while n >= v:
+            if n in (15, 16): t += 'ט' + ('ו' if n == 15 else 'ז'); n = 0; break
+            t += c; n -= v
+    return t[:-1] + '"' + t[-1] if len(t) > 1 else t + "'"
+def _info_val(kind, v, person=''):
+    if (person, kind) in _INFO_VAL: return _INFO_VAL[(person, kind)]
+    m = re.match(r'^(\d+)', v)
+    if kind == 'age' and m: return _heb_num(int(m.group(1))) + ' שנים'
+    return v
+def _info_note(person, kind, note):
+    if (person, kind) in _INFO_NOTE: return _INFO_NOTE[(person, kind)]
+    note = (note or '').split(';')[0].strip()
+    return note if re.match(r'^(בשם |מפי |בסדר הדורות במקום אחר|שם מובאת)', note) else ''
 _byname = {}
 for _pid in ids: _byname.setdefault(P[_pid]['n'], []).append(_pid)
 info, _seen, _miss = [], set(), 0
@@ -878,7 +913,7 @@ import glob as _glob
 for _f in sorted(_glob.glob('work/cands/out/*.json')):
     for _x in json.load(open(_f, encoding='utf-8')).get('info', []):
         _src = _IF.get(_x['file'])
-        if not _src or _x['quote'] in _INFO_SKIP: _miss += 1; continue
+        if not _src or _x['quote'] in _INFO_SKIP or (_x['person'], _x['kind'], _x['file']) in _INFO_DROP: _miss += 1; continue
         _h = AV.find(_src, _x['quote'])
         _p = _byname.get(_x['person'], [])
         if len(_h) != 1 or len(_p) != 1: _miss += 1; continue
@@ -886,7 +921,8 @@ for _f in sorted(_glob.glob('work/cands/out/*.json')):
         if _k in _seen: continue
         _seen.add(_k)
         _bid = book_id(*AV.SRC[_src][:3])
-        info.append([IX[_p[0]], _x['kind'], _x['value'], [_bid, AV.place(_src, _h[0]), '#' + str(_h[0])], AV.norm(_x['quote'])] + ([_x['note'].strip()] if _x.get('note') and _x['kind'] == 'death_year' else []))
+        _nt = _info_note(_x['person'], _x['kind'], _x.get('note'))
+        info.append([IX[_p[0]], _x['kind'], _info_val(_x['kind'], _x['value'], _x['person']), [_bid, AV.place(_src, _h[0]), '#' + str(_h[0])], AV.norm(_x['quote'])] + ([_nt] if _nt else []))
 data['info'] = info
 print('info facts:', len(info), 'skipped:', _miss)
 import bands; bands.add_bands(data)

@@ -694,6 +694,13 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.112: עוד פרטים לכרטיס, הערה כשיש עוד דעה
+  {
+    const inf = (n, k) => (DATA.info || []).filter(x => G.P[x[0]].name === n && x[1] === k);
+    check(inf('הרי"ף', 'death_year').length === 1 && /תתפ"ג/.test(inf('הרי"ף', 'death_year')[0][5] || ''), 'הרי"ף: שנת פטירה, עם הדעה השנייה בהערה');
+    check(inf('רש"י', 'age').length === 0, 'רש"י: הגיל שסותר את סדר הדורות לא מוצג');
+    check(inf('רבי חיים ויטאל', 'age').length === 1 && inf('רבי חיים ויטאל', 'age')[0][2] === 'ע"ז שנים', 'גיל בכתיב עברי');
+  }
   // 1.4.111: כרטיס "על הדמות", מקורות חדשים
   {
     const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
