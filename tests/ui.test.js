@@ -694,6 +694,17 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.113: ספרים משם הגדולים, שבחי הר"ן
+  {
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    check(!!fE('רבי אפרים, אב"ד סידילקוב (אחי מרת פיגא)', 'רבי נחמן מברסלב', 5), 'רבי אפרים מסידילקוב דודו של רבי נחמן מברסלב (שבחי הר"ן)');
+    check((DATA.info || []).filter(x => G.P[x[0]].name === 'רבי שלמה אלגאזי' && x[1] === 'book').length >= 10, 'ספרי רבי שלמה אלגאזי משם הגדולים');
+    const qq = d.getElementById('q'); qq.value = 'רבי שלמה אלגאזי'; qq.dispatchEvent(new w.Event('input')); qq.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' }));
+    d.getElementById('focusSrcBtn').click();
+    const rowsB = [...d.querySelectorAll('#bubbleBody .info-card dt')].filter(x => x.textContent === 'חיבר');
+    check(rowsB.length === 1 && rowsB[0].nextSibling.querySelectorAll('button').length >= 10, 'ספרים רבים מוצגים בשורה אחת, עם כפתור מקור לכל ספר');
+    d.body.click();
+  }
   // 1.4.112: עוד פרטים לכרטיס, הערה כשיש עוד דעה
   {
     const inf = (n, k) => (DATA.info || []).filter(x => G.P[x[0]].name === n && x[1] === k);

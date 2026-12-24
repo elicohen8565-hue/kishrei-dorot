@@ -250,7 +250,7 @@ import ach2_curated as ACH2
 ACH = ACH + ACH2.REL
 for _n, _e in ACH2.PER.items(): ACH_PER.setdefault(_n, _e)
 import ach_verify as AV
-ACH_ORDER = {'SO': 3.5, 'SOZ': 3.55, 'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'MZ': 8.95, 'SZ': 8.96, 'PF': 8.97, 'SB': 9, 'YY': 9.5, 'TGH': 6.0, 'TGS': 6.01, 'TGM': 6.02, 'MK': 9.2, 'EZ': 9.21, 'DL': 9.22, 'CM': 9.3}
+ACH_ORDER = {'SO': 3.5, 'SOZ': 3.55, 'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'MZ': 8.95, 'SZ': 8.96, 'PF': 8.97, 'SB': 9, 'YY': 9.5, 'TGH': 6.0, 'TGS': 6.01, 'TGM': 6.02, 'MK': 9.2, 'EZ': 9.21, 'DL': 9.22, 'CM': 9.3, 'SHR': 9.31}
 def ach_pid(n):
     if n in ACH_EXIST:
         pid = ACH_EXIST[n]
@@ -869,7 +869,7 @@ data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL
 # כרטיס מידע: עובדות מפורשות (שנת פטירה, תפקיד, ספר) שנמצאו בחיפוש, כל אחת עם ציטוט שנבדק כאן מול הספר
 _IF = {'סדר הדורות.txt': 'SH', 'קורא הדורות.txt': 'KH', 'שם הגדולים, מערכת ספרים.txt': 'SG', 'הגהות שארית ציון.txt': 'SZ', 'הגהות מנחם ציון.txt': 'MZ',
        'קונטרס פליטת ספרים.txt': 'PF', 'שבחי הבעשט.txt': 'SB', 'geonim_harkavy.txt': 'TGH', 'geonim_shaarei.txt': 'TGS', 'geonim_musafia.txt': 'TGM',
-       'chayei_moharan.txt': 'CM', 'midbar_kedemot.txt': 'MK', 'ein_zocher.txt': 'EZ', 'devash_lefi.txt': 'DL'}
+       'chayei_moharan.txt': 'CM', 'midbar_kedemot.txt': 'MK', 'ein_zocher.txt': 'EZ', 'devash_lefi.txt': 'DL', 'shivchei_haran.txt': 'SHR', 'שבחי הרן.txt': 'SHR'}
 _INFO_SKIP = {'רבו ללמוד ממנו נפטר ה"ב צ"ב'}
 # פרטים שסותרים מקור אחר: לא מציגים (רש"י: לפי סדר הדורות נולד ת"ת ונפטר תתס"ה, כלומר ס"ה שנים)
 _INFO_DROP = {('רש"י', 'age', 'קורא הדורות.txt'),
