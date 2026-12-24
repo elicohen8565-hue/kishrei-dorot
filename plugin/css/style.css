@@ -690,3 +690,13 @@ body.mode-list .person-only, body.mode-list .seg-branches, body.mode-list #erasL
 .trust-doubt { background: var(--color-error); }
 .trust-text { font-size: var(--text-micro); color: var(--color-on-surface-variant); line-height: 1.45; }
 body.mode-list .not-list { display: none !important; }
+/* כרטיס מידע על הדמות (בחלון המקורות) */
+.info-card { margin: 0 0 var(--space-smd); padding: var(--space-sm) var(--space-smd); border-radius: var(--radius); background: color-mix(in srgb, var(--color-primary) 7%, var(--surface-card)); border: 1px solid color-mix(in srgb, var(--color-primary) 22%, transparent); }
+.info-title { margin: 0 0 var(--space-xs); font-size: var(--text-meta); font-weight: 700; color: var(--color-primary); }
+.info-list { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px var(--space-smd); align-items: baseline; }
+.info-list dt { font-size: var(--text-micro); font-weight: 600; color: var(--color-on-surface-variant); white-space: nowrap; }
+.info-list dd { margin: 0; font-size: var(--text-body-sm); line-height: 1.5; color: var(--color-on-surface); }
+.info-srcs { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-inline-start: var(--space-xs); vertical-align: middle; }
+.info-quote { display: block; margin-top: 2px; font-size: var(--text-micro); color: var(--color-on-surface-variant); font-style: normal; }
+.info-note { display: block; margin-top: 2px; font-size: var(--text-micro); color: var(--color-tertiary); }
+.info-list dd + dt { margin-top: 2px; }

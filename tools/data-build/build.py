@@ -250,7 +250,7 @@ import ach2_curated as ACH2
 ACH = ACH + ACH2.REL
 for _n, _e in ACH2.PER.items(): ACH_PER.setdefault(_n, _e)
 import ach_verify as AV
-ACH_ORDER = {'SO': 3.5, 'SOZ': 3.55, 'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'MZ': 8.95, 'SZ': 8.96, 'PF': 8.97, 'SB': 9, 'YY': 9.5}
+ACH_ORDER = {'SO': 3.5, 'SOZ': 3.55, 'IRS': 5.2, 'SH': 8, 'KH': 8.5, 'SG': 8.9, 'MZ': 8.95, 'SZ': 8.96, 'PF': 8.97, 'SB': 9, 'YY': 9.5, 'TGH': 6.0, 'TGS': 6.01, 'TGM': 6.02, 'MK': 9.2, 'EZ': 9.21, 'DL': 9.22, 'CM': 9.3}
 def ach_pid(n):
     if n in ACH_EXIST:
         pid = ACH_EXIST[n]
@@ -866,6 +866,29 @@ for pid, alias, rs, note in AKA:
 data = {'v': 1, 'persons': persons, 'eras': ERAS, 'types': TYPES, 'books': BOOKL, 'edges': edges, 'aka': aka,
         'solo': [[IX[pid]] + r for pid, r in SOLO.items()],
         'year': [[IX[pid], y] for pid, y in YEAR.items() if pid in IX]}
+# כרטיס מידע: עובדות מפורשות (שנת פטירה, תפקיד, ספר) שנמצאו בחיפוש, כל אחת עם ציטוט שנבדק כאן מול הספר
+_IF = {'סדר הדורות.txt': 'SH', 'קורא הדורות.txt': 'KH', 'שם הגדולים, מערכת ספרים.txt': 'SG', 'הגהות שארית ציון.txt': 'SZ', 'הגהות מנחם ציון.txt': 'MZ',
+       'קונטרס פליטת ספרים.txt': 'PF', 'שבחי הבעשט.txt': 'SB', 'geonim_harkavy.txt': 'TGH', 'geonim_shaarei.txt': 'TGS', 'geonim_musafia.txt': 'TGM',
+       'chayei_moharan.txt': 'CM', 'midbar_kedemot.txt': 'MK', 'ein_zocher.txt': 'EZ', 'devash_lefi.txt': 'DL'}
+_INFO_SKIP = {'רבו ללמוד ממנו נפטר ה"ב צ"ב'}
+_byname = {}
+for _pid in ids: _byname.setdefault(P[_pid]['n'], []).append(_pid)
+info, _seen, _miss = [], set(), 0
+import glob as _glob
+for _f in sorted(_glob.glob('work/cands/out/*.json')):
+    for _x in json.load(open(_f, encoding='utf-8')).get('info', []):
+        _src = _IF.get(_x['file'])
+        if not _src or _x['quote'] in _INFO_SKIP: _miss += 1; continue
+        _h = AV.find(_src, _x['quote'])
+        _p = _byname.get(_x['person'], [])
+        if len(_h) != 1 or len(_p) != 1: _miss += 1; continue
+        _k = (_p[0], _x['kind'], _x['value'])
+        if _k in _seen: continue
+        _seen.add(_k)
+        _bid = book_id(*AV.SRC[_src][:3])
+        info.append([IX[_p[0]], _x['kind'], _x['value'], [_bid, AV.place(_src, _h[0]), '#' + str(_h[0])], AV.norm(_x['quote'])] + ([_x['note'].strip()] if _x.get('note') and _x['kind'] == 'death_year' else []))
+data['info'] = info
+print('info facts:', len(info), 'skipped:', _miss)
 import bands; bands.add_bands(data)
 json.dump(data, open('work/data.json', 'w'), ensure_ascii=False, separators=(',', ':'))
 st = collections.Counter((TYPES[e[0]], e[3]) for e in edges)

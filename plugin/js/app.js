@@ -1260,6 +1260,7 @@
     el.bubbleTitle.textContent = p.name;
     el.bubbleFocus.hidden = !!n.focus;
     el.bubbleBody.innerHTML = '';
+    var info = infoBlock(n.p); if (info) el.bubbleBody.appendChild(info);
     var edges = n.focus ? p.inn.concat(p.out) : [n.item.edge].concat(n.item.extra);
     if (n.focus) edges = edges.slice().sort(function (a, b) { return order(a) - order(b) || b.n - a.n; });
     var shown = 0;
@@ -1273,6 +1274,55 @@
     el.bubble.hidden = false;
     placeBubble(anchor);
     el.bubbleBody.scrollTop = 0;
+  }
+  // כרטיס מידע על הדמות: רק מה שכתוב במקור (תקופה, זמן לפי סדר הדורות, תפקיד ששמו מעיד עליו, ספרים שחיבר)
+  var ROLE_RE = /אב"ד|ראש ישיבה|ראש הישיבה|ריש גלותא|ריש מתיבתא|ראש הגולה|ראש סנהדרין|כהן גדול|רב ב|רב הספרדים|דיין|מגיד|מו"צ|נשיא|מלך|הנביא|נביא|שופט|גאון|נגיד/;
+  function infoSrcBtn(r, wrap) {
+    var bk = G.books[r[0]]; if (!bk) return;
+    var b = document.createElement('button'); b.type = 'button'; b.className = 'src';
+    b.textContent = (ONE_BOOK[bk.c] ? '' : bk.n + ' ') + r[1]; b.title = 'פתיחה בספר';
+    b.addEventListener('click', function () { b.disabled = true; openSource(bk, r[1], r[2]).then(function (ok) { b.disabled = false; if (!ok) toast('לא מצאתי את "' + bk.n + ' ' + r[1] + '" בספרייה שלך.'); }); });
+    wrap.appendChild(b);
+  }
+  function infoBlock(i) {
+    var P = G.P[i], rows = [];
+    function row(label, text, refs) { rows.push({ label: label, text: text, refs: refs || [] }); }
+    var bt = bandTitle(i) || G.eras[P.era] || '';
+    if (bt) row('תקופתו', bt);
+    var yr = ER && ER.yearOf ? ER.yearOf[i] : null;
+    if (yr == null && G.data.year) { for (var k = 0; k < G.data.year.length; k++) if (G.data.year[k][0] === i) { yr = G.data.year[k][1]; break; } }
+    if (yr && window.KDOrder) row('זמנו', 'שנת ' + KDOrder.hebYear(yr) + ' לבריאה, כפי שסדר הדורות מזכיר אותו (בדרך כלל זמן פעילותו)');
+    var m = /\(([^()]+)\)\s*$/.exec(P.name);
+    if (m) m[1].split(/,\s*/).forEach(function (part) { if (ROLE_RE.test(part) && !/אבי |אביו |בן |בת |חתן|חמיו|אחי |נכד/.test(part)) row('תפקידו', part); });
+    var books = {};
+    var INFO_LABEL = { birth_year: 'לידתו', birth_place: 'מקום לידתו', death_year: 'פטירתו', age: 'ימי חייו', role: 'תפקידו', book: 'חיבר' };
+    var INFO_ORD = { birth_year: 1, birth_place: 2, death_year: 3, age: 4, role: 5, book: 6 };
+    (G.data.info || []).filter(function (x) { return x[0] === i; }).sort(function (a, b) { return (INFO_ORD[a[1]] || 9) - (INFO_ORD[b[1]] || 9); }).forEach(function (x) {
+      if (x[1] === 'book') books[x[2].replace(/^ספר /, '')] = 1;
+      rows.push({ label: INFO_LABEL[x[1]] || 'מידע', text: x[2], refs: [x[3]], quote: x[4], note: x[5] || '' });
+    });
+    (P.aka || []).forEach(function (a) {
+      if (!/^בעל /.test(a.name)) return;
+      var nm = a.name.replace(/^בעל /, '').replace(/^ספר /, '');
+      if (books[nm]) return; books[nm] = 1;
+      row('חיבר', 'ספר ' + nm, a.refs);
+    });
+    var solo = (G.data.solo || []).filter(function (x) { return x[0] === i; })[0];
+    if (solo && G.books[solo[1]] && solo[4]) row('בלשון ' + G.books[solo[1]].n, '"' + solo[4] + '"', [[solo[1], solo[2], solo[3]]]);
+    if (!rows.length) return null;
+    var box = document.createElement('section'); box.className = 'info-card';
+    var h = document.createElement('h4'); h.className = 'info-title'; h.textContent = 'על הדמות'; box.appendChild(h);
+    var dl = document.createElement('dl'); dl.className = 'info-list';
+    rows.forEach(function (r) {
+      var dt = document.createElement('dt'); dt.textContent = r.label;
+      var dd = document.createElement('dd'); var tx = document.createElement('span'); tx.textContent = r.text; dd.appendChild(tx);
+      if (r.refs.length) { var w = document.createElement('span'); w.className = 'srcs info-srcs'; r.refs.slice(0, 3).forEach(function (ref) { infoSrcBtn(ref, w); }); dd.appendChild(w); }
+      if (r.quote) { var qq = document.createElement('span'); qq.className = 'info-quote'; qq.textContent = 'בלשון המקור: "' + r.quote + '"'; dd.appendChild(qq); }
+      if (r.note) { var nn = document.createElement('span'); nn.className = 'info-note'; nn.textContent = r.note; dd.appendChild(nn); }
+      dl.appendChild(dt); dl.appendChild(dd);
+    });
+    box.appendChild(dl);
+    return box;
   }
   function visibleType(t) {
     if (t === T.QUOTE) return state.show.quo;
@@ -1291,9 +1341,9 @@
   var CORPUS_LABEL = { 'שם הגדולים': 'שם הגדולים לחיד"א', 'תנ"ך': 'תנ"ך', 'משנה': 'משנה', 'תוספתא': 'תוספתא', 'מדרש': 'מדרש', 'זוהר': 'זוהר', 'ירושלמי': 'תלמוד ירושלמי', 'בבלי': 'תלמוד בבלי', 'ראשונים': 'ראשונים',
     'רמב"ם': 'רמב"ם', 'שער הגלגולים': 'שער הגלגולים', 'סדר הדורות': 'סדר הדורות', 'אגרת רב שרירא': 'אגרת רב שרירא גאון',
     'קורא הדורות': 'קורא הדורות', 'סדר עולם': 'סדר עולם רבה', 'סדר עולם זוטא': 'סדר עולם זוטא', 'שבחי הבעש"ט': 'שבחי הבעש"ט', 'ילקוט יוסף': 'ילקוט יוסף', 'השינויים שלי': 'השינויים שלי',
-    'ראשונים על התנ"ך': 'ראשונים על התנ"ך', 'אחרונים על התנ"ך': 'אחרונים על התנ"ך' };
+    'ראשונים על התנ"ך': 'ראשונים על התנ"ך', 'אחרונים על התנ"ך': 'אחרונים על התנ"ך', 'תשובות הגאונים': 'תשובות הגאונים', 'חיי מוהר"ן': 'חיי מוהר"ן', 'ספרי החיד"א': 'ספרי החיד"א' };
   // ספרים שכל הקבוצה שלהם היא ספר אחד: על הכפתור מופיע רק המקום
-  var ONE_BOOK = { 'סדר עולם': 1, 'סדר עולם זוטא': 1, 'סדר הדורות': 1, 'שער הגלגולים': 1, 'אגרת רב שרירא': 1, 'קורא הדורות': 1, 'שבחי הבעש"ט': 1, 'ילקוט יוסף': 1 };
+  var ONE_BOOK = { 'סדר עולם': 1, 'סדר עולם זוטא': 1, 'סדר הדורות': 1, 'שער הגלגולים': 1, 'אגרת רב שרירא': 1, 'קורא הדורות': 1, 'שבחי הבעש"ט': 1, 'ילקוט יוסף': 1, 'חיי מוהר"ן': 1 };
   function relBlock(e) {
     var box = document.createElement('section'); box.className = 'rel rel-' + KG.kindOfType(e.t);
     var h = document.createElement('p'); h.className = 'rel-text'; h.textContent = KG.relationText(G, e); box.appendChild(h);
@@ -1353,7 +1403,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.110';
+  var VERSION = '1.4.111';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };
