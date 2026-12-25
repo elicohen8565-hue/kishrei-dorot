@@ -1,3 +1,4 @@
+import json
 # -*- coding: utf-8 -*-
 """בודק כל ציטוט ב-ach_curated מול לשון הספר, ומחשב את המקום לפתיחה באוצריא (מספר שורה) ואת הכיתוב להצגה."""
 import re, os
@@ -28,6 +29,11 @@ def norm(s):
     s = s.replace('״', '"').replace('׳', "'").replace("''", '"')
     return re.sub(r'\s+', ' ', s).strip()
 _cache = {}
+# ספרים מתוך ספריית אוצריא (גמרא, ירושלמי, מפרשי התנ"ך) שנשלפו לבדיקת ציטוטים: git_sources.json
+GIT = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'git_sources.json'), encoding='utf-8')) if os.path.exists(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'git_sources.json')) else {}
+GITKEY = {}
+for _p, _v in GIT.items():
+    SRC[_v['key']] = tuple(_v['src']); GITKEY[_p] = _v['key']
 def lines(src):
     if src not in _cache:
         _cache[src] = open(os.path.join(TX, SRC[src][3]), encoding='utf-8').read().split('\n')
@@ -117,7 +123,7 @@ def _place_generic(src, i):
     return ', '.join(x for x in (sec, sub) if x) or SRC[src][1]
 _place0 = place
 def place(src, i):
-    if src in ('TGH', 'TGS', 'TGM', 'CM', 'SHR', 'MK', 'EZ', 'DL'): return _place_generic(src, i)
+    if src in ('TGH', 'TGS', 'TGM', 'CM', 'SHR', 'MK', 'EZ', 'DL') or src.startswith('G'): return _place_generic(src, i)
     return _place0(src, i)
 _ncache = {}
 def find(src, quote):
