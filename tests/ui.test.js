@@ -694,6 +694,19 @@ async function page(opts) {
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
   }
+  // 1.4.116: הבנות שחסרו - נכדים דרך הבת מופיעים בעץ המלא
+  {
+    const R = find('רש"י').i;
+    const fullR = KG.neighborhood(G, R, { depth: KG.DEPTH_ALL });
+    const inR = n => fullR.some(g => g.items.some(it => G.P[it.p].name === n));
+    check(inR('בת רש"י (אשת רבנו מאיר)') && inR('רבנו תם') && inR('רשב"ם') && inR('ריב"ם'), 'בעץ המלא של רש"י: בתו, ורבנו תם, רשב"ם וריב"ם');
+    const fullN = KG.neighborhood(G, find('ראב"ן').i, { depth: KG.DEPTH_ALL });
+    check(fullN.some(g => g.items.some(it => G.P[it.p].name === 'ראבי"ה')), 'בעץ המלא של ראב"ן: ראבי"ה בן בתו');
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    const rm = fE('בת הרמב"ן (אשת רבנו גרשון, אם הרלב"ג)', 'רלב"ג', 0);
+    check(!!rm && !KG.isSolid(rm), 'הרמב"ן אבי אמו של הרלב"ג: מסומן בספק');
+    check(!G.P[find('אחלי').i].fem, 'אחלי בן ששן (רש"י ומצודת דוד), לא בת');
+  }
   // 1.4.115: קשרי אחרונים מקורא הדורות, וסתירות שסומנו בספק
   {
     const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
