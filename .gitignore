@@ -1,5 +1,2 @@
+harness/shots/
 __pycache__/
-*.pyc
-work/
-*.otzplugin
-node_modules/

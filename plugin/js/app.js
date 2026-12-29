@@ -56,6 +56,10 @@
   if (HAS_HOST && Otzaria.on) {
     Otzaria.on('plugin.boot', function (payload) { if (payload && payload.theme) window.applyTheme(payload.theme); });
     Otzaria.on('theme.changed', function (theme) { window.applyTheme(theme); });
+    // כשחוזרים ללשונית של התוסף: ייתכן שערכת הנושא הוחלפה בינתיים
+    Otzaria.on('plugin.resumed', function () {
+      try { Otzaria.call('app.getTheme', {}).then(function (r) { var t = r && r.success !== false ? (r.data !== undefined ? r.data : r) : null; if (t && t.colorScheme) window.applyTheme(t); }, function () {}); } catch (e) { /* גרסה ישנה של אוצריא */ }
+    });
   }
 
   // ---------------------------------------------------------------- התחלה
@@ -64,7 +68,7 @@
      'canvas', 'svg', 'viewport', 'links', 'labels', 'nodes', 'zoomIn', 'zoomOut', 'zoomFit', 'empty', 'quick', 'stats', 'bubble',
      'bubbleTitle', 'bubbleBody', 'bubbleFocus', 'toast', 'fixPersonBtn', 'fixDlg', 'fixForm', 'fixAbout', 'fixText', 'fixSrc', 'fixCancel',
      'fixCount', 'fixEmpty', 'fixList', 'fixRepo', 'fixSend', 'fixReport', 'editPersonBtn', 'addPersonBtn', 'editDlg', 'editTitle', 'editName', 'editRename',
-     'editRelType', 'editRelName', 'editRelFem', 'editRelSrc', 'editRelAdd', 'editRels', 'editDelPerson', 'editClose', 'editNames', 'editNewBox',
+     'editRelTypeBox', 'editRelSuggest', 'editRelName', 'editRelFem', 'editRelSrc', 'editRelAdd', 'editRels', 'editDelPerson', 'editClose', 'editNewBox',
      'editNewName', 'editNewFem', 'editNewAdd', 'editMain', 'erasToc', 'eraNow', 'zoomPct', 'tip', 'listView', 'lvBody', 'lvFilter', 'lvCount', 'lvEmpty', 'lvTop'].forEach(function (id) { el[id] = $(id); });
 
     var nPeople = G.P.length, nEdges = G.E.length;
@@ -92,7 +96,7 @@
     // "/" או Ctrl+F: חיפוש שם
     document.addEventListener('keydown', function (e) {
       var tag = (e.target && e.target.tagName) || '';
-      if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.target.isContentEditable) return;
+      if (/INPUT|TEXTAREA|SELECT/.test(tag) || e.target.isContentEditable || dlgOpen(el.fixDlg) || dlgOpen(el.editDlg)) return;
       if (e.key === '/' || ((e.ctrlKey || e.metaKey) && (e.key === 'f' || e.key === 'כ'))) {
         e.preventDefault(); if (!state.side) setSide(true); el.q.focus(); el.q.select();
       }
@@ -107,7 +111,8 @@
       if (n) openBubble(n, el.focusSrcBtn, true);
     });
     el.sideBtn.addEventListener('click', function () { setSide(!state.side); save(); });
-    window.addEventListener('resize', function () { if (state.lastLayout || state.mode === 'eras') fit(false); });
+    // שינוי גודל החלון: בכל הדורות נשארים באותו מקום ובאותו גודל (רק מציירים את מה שנכנס למסך)
+    window.addEventListener('resize', function () { if (state.mode === 'eras') applyView(); else if (state.lastLayout) fit(false); });
 
     // קודם נטענים השינויים של המשתמש, ורק אחר כך הדמות האחרונה (אולי שמה שונה)
     fixesLoaded.then(function () { return call('storage.get', { key: 'state' }); }).then(function (s) {
@@ -379,8 +384,8 @@
     var r = el.canvas.getBoundingClientRect(), v = state.view;
     v.y = (r.height || 600) * 0.42 - n.y * v.k;
     if (Math.abs(n.x) * v.k > (r.width || 900) / 2 - 140) v.x = (r.width || 900) / 2 - n.x * v.k;
-    applyView();
-    var g = el.nodes.querySelector('[data-p="' + p + '"]');
+    applyView(); cullNow();
+    var g = el.nodes.querySelector('.era-card[data-p="' + p + '"]');
     if (g) { g.classList.add('is-flash'); setTimeout(function () { g.classList.remove('is-flash'); }, 2400); }
   }
   function setModeOnly(m) {
@@ -425,7 +430,7 @@
     if (sp2) { var c1 = document.createElement('span'); c1.className = 'lv-chip lv-spine'; c1.textContent = 'שלשלת הקבלה'; c1.title = 'מדורות השלשלת, עשרה דורות מאדם ועד נח וממשה עד רב אשי'; b.children[2].appendChild(c1); }
     if (y) { var c2 = document.createElement('span'); c2.className = 'lv-chip lv-year'; c2.textContent = KDOrder.hebYear(y); c2.title = 'השנה שסדר הדורות כותב אצלו (בדרך כלל זמן פעילותו, לא שנת לידתו)'; b.children[2].appendChild(c2); }
     if (G.P[p].fem) b.classList.add('is-fem');
-    b.setAttribute('aria-label', (num ? num + '. ' : '') + G.P[p].name + (role ? ', ' + role : '') + (y ? ', שנת ' + KDOrder.hebYear(y) : ''));
+    // בלי aria-label: התוכן של השורה (מספר, שם, קשר, תגיות) הוא השם שקורא מסך משמיע
     li.appendChild(b);
     var keys = [G.P[p].key].concat(G.P[p].aka.map(function (a) { return a.key; })).join(' | ');
     listRows.push({ li: li, keys: keys, p: p });
@@ -467,6 +472,15 @@
     });
     body.appendChild(frag);
     el.lvCount.textContent = fmt(listRows.length) + ' דמויות';
+    measureRow();
+  }
+  // גובה של שורה רגילה. שורה שמחוץ למסך לא מצוירת (content-visibility), והדפדפן מעריך את הגובה שלה לפי המספר הזה
+  function measureRow() {
+    var rows = el.lvBody.querySelectorAll('.lv-row'), hs = [];
+    for (var i = 0; i < rows.length && i < 9; i++) { var h = rows[i].getBoundingClientRect().height; if (h > 20) hs.push(h); }
+    if (!hs.length) return;
+    hs.sort(function (a, b) { return a - b; });
+    el.lvBody.style.setProperty('--lv-row-h', Math.round(hs[hs.length >> 1]) + 'px');
   }
   function filterList() {
     var q = KG.norm(el.lvFilter.value), n = 0;
@@ -485,17 +499,37 @@
     el.lvEmpty.hidden = n > 0;
     syncListToc();
   }
-  function lvScroll(top) { if (el.lvBody.scrollTo) el.lvBody.scrollTo({ top: top, behavior: 'smooth' }); else el.lvBody.scrollTop = top; }
+  /*
+   * גלילה אל מקום ברשימה. מקום קרוב: גלילה רכה. מקום רחוק: קופצים כמעט עד אליו ורק את הסוף גוללים ברכות
+   * (גלילה רכה על פני אלפי שורות רק מסחררת). getTop מחושב שוב אחרי הקפיצה, כי שורות שצוירו עכשיו קיבלו את הגובה האמיתי שלהן.
+   */
+  var lvRun = 0;
+  function lvScrollTo(getTop) {
+    var b = el.lvBody, frames = 0, calmFrames = 0, run = ++lvRun;
+    if (!b.scrollTo || typeof requestAnimationFrame !== 'function') { b.scrollTop = getTop(); return; }
+    // קופצים ובודקים שוב בכל תמונה, עד שהמקום נשאר יציב כמה תמונות ברצף (הדפדפן מצייר את השורות החדשות תמונה או שתיים אחרי הקפיצה)
+    function settle() {
+      if (run !== lvRun) return;
+      var top = Math.max(0, Math.min(getTop(), b.scrollHeight - b.clientHeight));
+      if (Math.abs(top - b.scrollTop) < 2) calmFrames++; else { calmFrames = 0; b.scrollTop = top; }
+      if (calmFrames < 8 && ++frames < 60) requestAnimationFrame(settle);
+    }
+    var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (calm || Math.abs(getTop() - b.scrollTop) > (b.clientHeight || 600) * 2) { settle(); return; }
+    b.scrollTo({ top: getTop(), behavior: 'smooth' });
+    // בסוף הגלילה הרכה: תיקון קטן, אם המקום זז בדרך
+    var t = 0, done = function () { b.removeEventListener('scrollend', done); clearTimeout(t); settle(); };
+    t = setTimeout(done, 700); b.addEventListener('scrollend', done);
+  }
   function scrollListToBand(bi) {
     var S = listSecs.filter(function (x) { return x.band === bi; })[0]; if (!S || S.el.hidden) return;
-    lvScroll(S.el.offsetTop - el.lvBody.offsetTop);
+    lvScrollTo(function () { return S.el.offsetTop - el.lvBody.offsetTop; });
   }
   function showInList(p) {
     if (state.mode !== 'list') setMode('list');
     if (el.lvFilter.value) { el.lvFilter.value = ''; filterList(); }
     var b = el.lvBody.querySelector('.lv-row[data-p="' + p + '"]'); if (!b) return;
-    var top = b.getBoundingClientRect().top - el.lvBody.getBoundingClientRect().top + el.lvBody.scrollTop - el.lvBody.clientHeight * 0.35;
-    lvScroll(Math.max(0, top));
+    lvScrollTo(function () { return Math.max(0, b.getBoundingClientRect().top - el.lvBody.getBoundingClientRect().top + el.lvBody.scrollTop - el.lvBody.clientHeight * 0.35); });
     b.classList.add('is-flash'); setTimeout(function () { b.classList.remove('is-flash'); }, 2400);
     b.focus({ preventScroll: true });
   }
@@ -518,10 +552,12 @@
     el.lvFilter.addEventListener('input', function () { clearTimeout(t); t = setTimeout(filterList, 120); });
     el.lvFilter.addEventListener('keydown', function (e) { if (e.key === 'Escape' && el.lvFilter.value) { e.stopPropagation(); el.lvFilter.value = ''; filterList(); } });
     var raf = 0;
+    el.lvBody.addEventListener('wheel', function () { lvRun++; }, { passive: true });
+    el.lvBody.addEventListener('touchstart', function () { lvRun++; }, { passive: true });
     el.lvBody.addEventListener('scroll', function () {
       if (raf) return; raf = requestAnimationFrame(function () { raf = 0; syncListToc(); el.lvTop.hidden = el.lvBody.scrollTop < 600; });
     }, { passive: true });
-    el.lvTop.addEventListener('click', function () { lvScroll(0); });
+    el.lvTop.addEventListener('click', function () { lvScrollTo(function () { return 0; }); });
   }
   function eraRefLabel(r) {
     var bk = G.books[r[0]] || {};
@@ -586,9 +622,10 @@
     clear();
     var H = L.NODE_H;
     var frag = document.createDocumentFragment();
-    // רקע הרצועות
+    cullStart();
+    // רקע הרצועות ושלשלת הקבלה: מעטים, ולכן נבנים מיד
     L.boxes.forEach(function (b, k) {
-      frag.appendChild(svg('rect', { x: b.x0, y: b.top, width: b.x1 - b.x0, height: b.h, rx: 22, 'class': 'band-box' + (k % 2 ? ' is-alt' : '') }));
+      frag.appendChild(svg('rect', { x: b.x0, y: b.top, width: b.x1 - b.x0, height: b.h, rx: 8, 'class': 'band-box' + (k % 2 ? ' is-alt' : '') }));
     });
     // שלשלת הקבלה: קו עבה מדור לדור
     var nextSpine = {};
@@ -606,21 +643,29 @@
     });
     // קווי העץ: מהאב לבניו (קו ישר עם פינה, כמו אילן יוחסין), ומהבעל לאשתו
     var drawn = {};
+    function linkG(cls, a, b, d, lc) {
+      var g = svg('g', { 'class': cls + (CULL && (CULL.hot === a || CULL.hot === b) && a !== '' ? ' is-hot' : ''), 'data-a': a, 'data-b': b });
+      g.appendChild(svg('path', { d: d, 'class': lc }));
+      return g;
+    }
+    function pathBox(a, b) {
+      if (Math.abs(a.y - b.y) < 1) return [Math.min(a.x, b.x) - a.w / 2 - 4, a.y - 4, Math.max(a.x, b.x) + b.w / 2 + 4, a.y + 4];
+      return [Math.min(a.x, b.x) - 4, Math.min(a.y, b.y) + H / 2 - 4, Math.max(a.x, b.x) + 4, Math.max(a.y, b.y) - H / 2 + 4];
+    }
     L.treeLinks.forEach(function (lk) {
       var A = lk.a, B = lk.b, e = lk.e;
       var y1 = A.y + H / 2, y2 = B.y - H / 2, mid = y2 - Math.min(30, (y2 - y1) / 2) + (lk.lane || 0) * 9;
       // קו שבא מהתקופה הקודמת: הפינה צמודה לשורה, מתחת לכותרת התקופה
       if (A.band != null && B.band != null && A.band !== B.band) mid = y2 - 12 - (lk.lane || 0) * 4;
-      var d = Math.abs(A.x - B.x) < 1 ? 'M' + A.x + ' ' + y1 + ' V' + y2 : 'M' + A.x + ' ' + y1 + ' V' + mid + ' H' + B.x + ' V' + y2;
-      var g = svg('g', { 'class': 'link tree-link', 'data-a': A.p != null ? A.p : '', 'data-b': B.p != null ? B.p : '' });
-      g.appendChild(svg('path', { d: d, 'class': e ? lineClass(e) : 'ln ln-neutral ln-soft' }));
-      frag.appendChild(g);
+      var straight = Math.abs(A.x - B.x) < 1;
+      cullAdd(el.links, 'l', [Math.min(A.x, B.x) - 4, Math.min(y1, y2, mid) - 4, Math.max(A.x, B.x) + 4, Math.max(y1, y2, mid) + 4], function () {
+        var d = straight ? 'M' + A.x + ' ' + y1 + ' V' + y2 : 'M' + A.x + ' ' + y1 + ' V' + mid + ' H' + B.x + ' V' + y2;
+        return linkG('link tree-link', A.p != null ? A.p : '', B.p != null ? B.p : '', d, e ? lineClass(e) : 'ln ln-neutral ln-soft');
+      });
       if (e) drawn[e.k] = 1;
     });
     L.spouseLinks.forEach(function (lk) {
-      var g = svg('g', { 'class': 'link', 'data-a': lk.a.p, 'data-b': lk.b.p });
-      g.appendChild(svg('path', { d: linkPath(lk.a, lk.b, H), 'class': lineClass(lk.e) }));
-      frag.appendChild(g);
+      cullAdd(el.links, 'l', pathBox(lk.a, lk.b), function () { return linkG('link', lk.a.p, lk.b.p, linkPath(lk.a, lk.b, H), lineClass(lk.e)); });
       drawn[lk.e.k] = 1;
     });
     // שאר הקשרים (אמו, רב נוסף, אמר בשם): רק כשעומדים על הכרטיס
@@ -629,9 +674,7 @@
       G.P[A.p].out.forEach(function (e) {
         var B = L.at[e.b]; if (!B || drawn[e.k] || e.t === T.SIBLING || !visibleType(e.t)) return;
         if (nextSpine[e.a + ',' + e.b] || nextSpine[e.b + ',' + e.a]) return;
-        var g = svg('g', { 'class': 'link is-hover-only', 'data-a': e.a, 'data-b': e.b });
-        g.appendChild(svg('path', { d: linkPath(A, B, H), 'class': lineClass(e) }));
-        frag.appendChild(g);
+        cullAdd(el.links, 'h', pathBox(A, B), function () { return linkG('link is-hover-only', e.a, e.b, linkPath(A, B, H), lineClass(e)); });
       });
     });
     el.links.appendChild(frag);
@@ -651,7 +694,7 @@
         var pg = svg('g', { 'class': 'src-pill', tabindex: '0', role: 'button', 'aria-label': 'פתיחת המקור: ' + lab });
         var tt = svg('title', {}); tt.textContent = '"' + (r[3] || '') + '" (' + lab + '). לחיצה פותחת בספר';
         pg.appendChild(tt);
-        pg.appendChild(svg('rect', { x: px, y: h.y - 20, width: w, height: 28, rx: 14, 'class': 'src-pill-box' }));
+        pg.appendChild(svg('rect', { x: px, y: h.y - 20, width: w, height: 28, rx: 8, 'class': 'src-pill-box' }));
         var pt = svg('text', { x: px + w / 2, y: h.y - 1.5, 'text-anchor': 'middle', 'class': 'src-pill-text' }); pt.textContent = lab; pg.appendChild(pt);
         var open = function () { var bk = G.books[r[0]]; if (bk) openSource(bk, r[1], r[2]).then(function (ok) { if (!ok) toast('לא הצלחתי לפתוח את ' + lab + '.'); }); };
         pg.addEventListener('click', open);
@@ -674,8 +717,10 @@
     });
     el.labels.appendChild(hf);
     // הכרטיסים
-    var nf = document.createDocumentFragment();
-    L.nodes.forEach(function (n) { nf.appendChild(n.p == null ? eraMore(n, H) : eraCard(n, H)); });
+    L.nodes.forEach(function (n) {
+      if (n.p == null) cullAdd(el.nodes, 'n', [n.x - n.w / 2, n.y - 15, n.x + n.w / 2, n.y + 15], function () { return eraMore(n, H); });
+      else cullAdd(el.nodes, 'n', [n.x - n.w / 2 - 40, n.y - H / 2 - 10, n.x + n.w / 2 + 40, n.y + H / 2 + 30], function () { return eraCard(n, H); });
+    });
     // מספר הדור, ליד השלשלת
     var seen = {};
     L.nodes.forEach(function (n) {
@@ -683,17 +728,19 @@
       var lb = KDEras.genLabel(ER, n.row); if (!lb) return;
       var row = L.nodes.filter(function (m) { return m.spine && m.row === n.row; });
       var left = Math.min.apply(null, row.map(function (m) { return m.x - m.w / 2; }));
-      var g = svg('g', { 'class': 'gen-badge' });
-      var tt = svg('title', {}); tt.textContent = lb.tip; g.appendChild(tt);
-      g.appendChild(svg('circle', { cx: left - 26, cy: n.y, r: 14, 'class': 'gen-badge-c' }));
-      var t = svg('text', { x: left - 26, y: n.y + 4.5, 'text-anchor': 'middle', 'class': 'gen-badge-t' }); t.textContent = lb.text; g.appendChild(t);
-      nf.appendChild(g);
+      cullAdd(el.nodes, 'n', [left - 40, n.y - 14, left - 12, n.y + 14], function () {
+        var g = svg('g', { 'class': 'gen-badge' });
+        var tt = svg('title', {}); tt.textContent = lb.tip; g.appendChild(tt);
+        g.appendChild(svg('circle', { cx: left - 26, cy: n.y, r: 14, 'class': 'gen-badge-c' }));
+        var t = svg('text', { x: left - 26, y: n.y + 4.5, 'text-anchor': 'middle', 'class': 'gen-badge-t' }); t.textContent = lb.text; g.appendChild(t);
+        return g;
+      });
     });
-    el.nodes.appendChild(nf);
-    buildCull();
     if (keep === 'view') applyView();
     else if (state.erasView && !keep) { state.view.x = state.erasView.x; state.view.y = state.erasView.y; state.view.k = state.erasView.k; fitEras(true); }
     else fitEras(!!keep);
+    // האריחים שבמסך נבנים מיד, בלי לחכות לתמונה הבאה (כדי שהמסך לא יהבהב כשפותחים ענף)
+    cullNow();
   }
   function shortName(nm, max) { return nm.length > max ? nm.slice(0, max - 1) + '…' : nm; }
   // כרטיס כמו באילן: שם, הקשר העיקרי בשורה השנייה, פס צבע, ושלוש נקודות למקורות
@@ -701,16 +748,19 @@
     var p = G.P[n.p], R = eraRole(n.p);
     var how = ER.how[n.p] || 0, note = ER.notes[n.p];
     var g = svg('g', { 'class': 'node era-card' + (n.spine ? ' is-spine' : '') + (R.kind ? ' k-' + R.kind : '') + (how ? ' is-guess' : ''),
-      tabindex: '0', role: 'button', 'data-p': n.p, 'aria-label': p.name + (R.text ? ', ' + R.text : '') + (n.spine ? ', שלשלת הקבלה' : '') });
+      role: 'group', 'data-p': n.p, 'aria-label': p.name + (R.text ? ', ' + R.text : '') + (n.spine ? ', שלשלת הקבלה' : '') });
+    // הכפתור הראשי של הכרטיס. השם המלא בכותרת שלו: כך קורא מסך שומע אותו גם כשהשם שעל הכרטיס מקוצר
+    var main = svg('g', { 'class': 'node-main', tabindex: '0', role: 'button' });
     var tip = (how === 1 ? 'התקופה לא כתובה, ונקבעה לפי אחיו או בן זוגו\n' : how === 2 ? 'התקופה לא כתובה, ונקבעה לפי אביו או רבו\n' : '') + (note ? note + '\n' : '') + 'לחיצה פותחת את האילן שלו';
-    var tt = svg('title', {}); tt.textContent = p.name + '\n' + tip; g.appendChild(tt);
+    var tt = svg('title', {}); tt.textContent = p.name + (R.text ? ', ' + R.text : '') + '\n' + tip; main.appendChild(tt);
     var x0 = n.x - n.w / 2, y0 = n.y - H / 2;
-    g.appendChild(svg('rect', { x: x0, y: y0, width: n.w, height: H, rx: 10, 'class': 'node-box' }));
-    if (R.kind && !n.spine) g.appendChild(svg('rect', { x: x0 + n.w - 5, y: y0 + 9, width: 3, height: H - 18, rx: 1.5, 'class': 'node-accent' }));
+    main.appendChild(svg('rect', { x: x0, y: y0, width: n.w, height: H, rx: 8, 'class': 'node-box' }));
+    if (R.kind && !n.spine) main.appendChild(svg('rect', { x: x0 + n.w - 5, y: y0 + 9, width: 3, height: H - 18, rx: 1.5, 'class': 'node-accent' }));
     var tx = x0 + n.w - 14, role = shortName(R.text, Math.floor((n.w - 50) / 6.4));
-    var name = svg('text', { x: tx, y: n.y + (role ? -3 : 5), 'class': 'node-name', 'text-anchor': 'start', direction: 'rtl' });
-    name.textContent = shortName(p.name, Math.floor((n.w - 50) / 8.4)); g.appendChild(name);
-    if (role) { var r = svg('text', { x: tx, y: n.y + 14, 'class': 'node-role', 'text-anchor': 'start', direction: 'rtl' }); r.textContent = role; g.appendChild(r); }
+    var name = svg('text', { x: tx, y: n.y + (role ? -3 : 5), 'class': 'node-name', 'text-anchor': 'start', direction: 'rtl', 'aria-hidden': 'true' });
+    name.textContent = shortName(p.name, Math.floor((n.w - 50) / 8.4)); main.appendChild(name);
+    if (role) { var r = svg('text', { x: tx, y: n.y + 14, 'class': 'node-role', 'text-anchor': 'start', direction: 'rtl', 'aria-hidden': 'true' }); r.textContent = role; main.appendChild(r); }
+    g.appendChild(main);
     // שלוש נקודות: כל הקשרים שלו עם המקורות, באותה בועה כמו באילן
     var edges = p.inn.concat(p.out).filter(function (e) { return visibleType(e.t); }).sort(function (a, b) { return order(a) - order(b) || b.n - a.n; });
     if (R.edge && edges.indexOf(R.edge) > 0) { edges.splice(edges.indexOf(R.edge), 1); edges.unshift(R.edge); }
@@ -736,7 +786,7 @@
       var tg = svg('g', { 'class': 'era-toggle' + (n.open ? ' is-open' : ''), tabindex: '0', role: 'button', 'data-toggle': n.p,
         'aria-label': (n.open ? 'סגירת הענף של ' : 'פתיחת הענף של ') + p.name + (n.open ? '' : ': ' + n.kids) });
       var tt2 = svg('title', {}); tt2.textContent = n.open ? 'סגירת הענף' : 'פתיחת הענף: ' + fmt(n.kids) + ' צאצאים ותלמידים'; tg.appendChild(tt2);
-      tg.appendChild(svg('rect', { x: n.x - pw / 2, y: n.y + H / 2 + 3, width: pw, height: 22, rx: 11, 'class': 'era-toggle-box' }));
+      tg.appendChild(svg('rect', { x: n.x - pw / 2, y: n.y + H / 2 + 3, width: pw, height: 22, rx: 8, 'class': 'era-toggle-box' }));
       var tl = svg('text', { x: n.x, y: n.y + H / 2 + 18.5, 'text-anchor': 'middle', 'class': 'era-toggle-text' }); tl.textContent = lab; tg.appendChild(tl);
       g.appendChild(tg);
     }
@@ -747,7 +797,7 @@
   // "עוד": שאר הבנים או התלמידים
   function eraMore(n, H) {
     var g = svg('g', { 'class': 'more era-more', tabindex: '0', role: 'button', 'data-more': n.more, 'aria-label': 'הצג עוד ' + n.n });
-    g.appendChild(svg('rect', { x: n.x - n.w / 2, y: n.y - 15, width: n.w, height: 30, rx: 15, 'class': 'more-box' }));
+    g.appendChild(svg('rect', { x: n.x - n.w / 2, y: n.y - 15, width: n.w, height: 30, rx: 8, 'class': 'more-box' }));
     var t = svg('text', { x: n.x, y: n.y + 4, 'text-anchor': 'middle', 'class': 'more-text' }); t.textContent = 'עוד ' + fmt(n.n);
     g.appendChild(t);
     return g;
@@ -761,10 +811,13 @@
     if (old && now) { state.view.x += (old.x - now.x) * state.view.k; state.view.y += (old.y - now.y) * state.view.k; }
     renderEras('view');
   }
-  function fitEras(keepY) {
+  // הגודל שבו עוד נוח לקרוא את השמות. בפתיחה לא מקטינים מתחתיו; "התאמה למסך" מראה את כל הרוחב גם אם האותיות קטנות
+  var READ_K = 0.75;
+  function fitEras(keepY, overview) {
     var r = el.canvas.getBoundingClientRect();
     var W = r.width || 900;
-    var k = Math.max(0.42, Math.min(1, (W - 48) / Math.min(ERL.box.w, 2 * ERL.VIEW_HALF)));
+    var wide = (W - 48) / Math.min(ERL.box.w, 2 * ERL.VIEW_HALF);
+    var k = Math.max(overview ? 0.42 : READ_K, Math.min(1, wide));
     var v = state.view, yTop = (0 - v.y) / v.k;
     v.k = k; v.x = W / 2;
     v.y = keepY && isFinite(yTop) ? -yTop * k : 20;
@@ -788,8 +841,7 @@
     if (state.mode !== 'eras' || !ERL) return;
     var H = el.canvas.clientHeight || 600, v = state.view;
     var y = (H * 0.33 - v.y) / v.k, bi = KDEras.bandAt(ERL, y), B = ER.bands[bi];
-    var top = (ERL.boxes[0] ? ERL.boxes[0].top * v.k + v.y : 0);
-    el.eraNow.hidden = !B || top > 4;
+    el.eraNow.hidden = !B;
     if (bi === eraNowBand) return;
     eraNowBand = bi;
     if (B) el.eraNow.textContent = B.title;
@@ -855,7 +907,7 @@
     L.more.forEach(function (m) {
       var g = svg('g', { 'class': 'more', tabindex: '0', role: 'button', 'aria-label': 'הצג עוד ' + m.n });
       var w = 70;
-      g.appendChild(svg('rect', { x: m.x - w / 2, y: m.y - 15, width: w, height: 30, rx: 15, 'class': 'more-box' }));
+      g.appendChild(svg('rect', { x: m.x - w / 2, y: m.y - 15, width: w, height: 30, rx: 8, 'class': 'more-box' }));
       var t = svg('text', { x: m.x, y: m.y + 4, 'text-anchor': 'middle', 'class': 'more-text' }); t.textContent = 'עוד ' + m.n;
       g.appendChild(t);
       var act = function () { state.caps[m.key] = KG.capOf(m.key, state.caps, state.depth) + 12; render(false); };
@@ -880,20 +932,24 @@
     var p = G.P[n.p];
     var kind = n.focus ? '' : KG.kindOfType(n.item.edge.t);
     var role = n.focus ? (bandTitle(n.p) || G.eras[p.era] || '') : roleLabel(n);
-    var g = svg('g', { 'class': 'node' + (n.focus ? ' is-focus' : '') + (kind ? ' k-' + kind : ''), tabindex: '0', role: 'button',
+    var g = svg('g', { 'class': 'node' + (n.focus ? ' is-focus' : '') + (kind ? ' k-' + kind : ''), role: 'group',
       'data-p': n.p, 'aria-label': p.name + (role ? ', ' + role : '') });
+    // הכפתור הראשי של הכרטיס (השם). שלוש הנקודות וסימן הספק הם כפתורים לידו, לא בתוכו
+    var main = svg('g', { 'class': 'node-main', tabindex: '0', role: 'button' });
+    if (n.focus) main.setAttribute('aria-current', 'true');
     var x0 = n.x - n.w / 2, y0 = n.y - H / 2;
-    g.appendChild(svg('rect', { x: x0, y: y0, width: n.w, height: H, rx: 10, 'class': 'node-box' }));
+    main.appendChild(svg('rect', { x: x0, y: y0, width: n.w, height: H, rx: 8, 'class': 'node-box' }));
     // פס צבע דק בתחילת הצומת: משפחה, רב ותלמיד, נשמה או אמר בשם, כמו במקרא
-    if (!n.focus && kind) g.appendChild(svg('rect', { x: x0 + n.w - 5, y: y0 + 9, width: 3, height: H - 18, rx: 1.5, 'class': 'node-accent' }));
+    if (!n.focus && kind) main.appendChild(svg('rect', { x: x0 + n.w - 5, y: y0 + 9, width: 3, height: H - 18, rx: 1.5, 'class': 'node-accent' }));
     // שם: מימין (RTL), הכפתור משמאל
     var tx = x0 + n.w - 14;
     var name = svg('text', { x: tx, y: n.y + (role ? -3 : 5), 'class': 'node-name', 'text-anchor': 'start', direction: 'rtl' });
-    name.textContent = p.name; g.appendChild(name);
+    name.textContent = p.name; main.appendChild(name);
     if (role) {
       var r = svg('text', { x: tx, y: n.y + 14, 'class': 'node-role', 'text-anchor': 'start', direction: 'rtl' });
-      r.textContent = role; g.appendChild(r);
+      r.textContent = role; main.appendChild(r);
     }
+    g.appendChild(main);
     // סימן ספק
     if (!n.focus && hasDoubt(n.item)) {
       // סימן השאלה פותח את אותה בועה, עם ההסבר למה יש ספק
@@ -914,7 +970,7 @@
     bindBubbleAnchor(dg, n);
 
     g.addEventListener('click', function () { if (moved) return; if (!n.focus) setFocus(n.p, true); });
-    g.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === g) { e.preventDefault(); if (!n.focus) setFocus(n.p, true); } });
+    main.addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target === main) { e.preventDefault(); if (!n.focus) setFocus(n.p, true); } });
     g.addEventListener('pointerenter', function () { hot(n.p, true); });
     g.addEventListener('pointerleave', function () { hot(n.p, false); });
     return g;
@@ -966,9 +1022,9 @@
     a.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); hideTip(); openBubble(n, a, true); } else if (e.key === 'Escape') hideTip(); });
   }
   function hot(p, on) {
-    Array.prototype.forEach.call(el.links.children, function (l) {
-      if (+l.getAttribute('data-a') === p || +l.getAttribute('data-b') === p) l.classList.toggle('is-hot', on);
-    });
+    if (CULL) CULL.hot = on ? p : (CULL.hot === p ? null : CULL.hot);
+    var list = el.links.querySelectorAll('.link[data-a="' + p + '"], .link[data-b="' + p + '"]');
+    Array.prototype.forEach.call(list, function (l) { l.classList.toggle('is-hot', on); });
   }
   function hasDoubt(it) { return [it.edge].concat(it.extra).some(function (e) { return /d/.test(e.f); }); }
   // כינוי הצומת: ביחס למוקד בדור הקרוב, וביחס לצומת שהוא יוצא ממנו בדורות הרחוקים
@@ -1031,7 +1087,7 @@
       return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     }
     el.canvas.addEventListener('pointerdown', function (e) {
-      if (e.target.closest('.zoom, .empty')) return;
+      if (e.target.closest('.zoom, .empty, .canvas-top')) return;
       if (e.pointerType === 'touch') {
         pts[e.pointerId] = { x: e.clientX, y: e.clientY };
         if (nPts() === 2) { drag = null; pinch = pinchInfo(); moved = true; closeBubble(true); return; }
@@ -1092,7 +1148,7 @@
     el.canvas.addEventListener('gestureend', function (e) { e.preventDefault(); g0 = null; });
     el.zoomIn.addEventListener('click', function () { zoomCenter(1.25, true); });
     el.zoomOut.addEventListener('click', function () { zoomCenter(0.8, true); });
-    el.zoomFit.addEventListener('click', function () { fit(true); });
+    el.zoomFit.addEventListener('click', function () { fit(true, true); });
     if (el.zoomPct) el.zoomPct.addEventListener('click', function () { zoomCenter(1 / (glide.to ? glide.to.k : state.view.k), true); });
     // לחיצה כפולה על מקום ריק: הגדלה סביב הנקודה (עם Shift: הקטנה)
     el.canvas.addEventListener('dblclick', function (e) {
@@ -1105,7 +1161,7 @@
       var step = 60;
       if (e.key === '+' || e.key === '=') zoomCenter(1.2, true);
       else if (e.key === '-') zoomCenter(0.83, true);
-      else if (e.key === 'Home' || e.key === '0') { if (e.key === '0') zoomCenter(1 / state.view.k, true); else fit(true); }
+      else if (e.key === 'Home' || e.key === '0') { if (e.key === '0') zoomCenter(1 / state.view.k, true); else fit(true, true); }
       else if (e.key === 'ArrowLeft') { panBy(step, 0, true); }
       else if (e.key === 'ArrowRight') { panBy(-step, 0, true); }
       else if (e.key === 'ArrowUp') { panBy(0, step, true); }
@@ -1145,15 +1201,16 @@
     paintView();
   }
   function stopGlide() { if (glide.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(glide.raf); glide.raf = 0; glide.to = null; }
-  function fit(resetZoom) {
-    if (state.mode === 'eras') { if (ERL) fitEras(true); return; }
+  // overview: הכפתור "התאמה למסך" (או Home) מראה את כל העץ. בפתיחה של אילן מעדיפים גודל שאפשר לקרוא בו
+  function fit(resetZoom, overview) {
+    if (state.mode === 'eras') { if (ERL) fitEras(true, overview); return; }
     var L = state.lastLayout; if (!L) return;
     var r = el.canvas.getBoundingClientRect();
     var W = r.width || 800, H = r.height || 600, pad = 40;
     var b = L.box;
     var k = Math.min((W - pad * 2) / Math.max(b.w, 1), (H - pad * 2) / Math.max(b.h, 1));
-    // בעץ גדול לא מקטינים עד שאי אפשר לקרוא: מתמקדים באמצע, ואפשר לגרור
-    k = Math.max(0.42, Math.min(1.15, k));
+    // בעץ גדול לא מקטינים עד שאי אפשר לקרוא: מתמקדים בדמות שבאמצע, ואפשר לגרור. "התאמה למסך" מראה את כולו
+    k = Math.max(overview ? 0.3 : READ_K, Math.min(1.15, k));
     if (!resetZoom) k = Math.min(k, state.view.k);
     state.view.k = k;
     // מה שנכנס כולו ממורכז; מה שלא נכנס ממורכז סביב הדמות שבמוקד (שנמצאת בנקודה 0,0)
@@ -1161,48 +1218,56 @@
     state.view.y = H / 2 - (b.h * k <= H - pad * 2 ? b.y + b.h / 2 : 0) * k;
     applyView();
   }
-  // בכל הדורות יש אלפי כרטיסים וקווים. מחלקים אותם לאריחים, ומציירים רק את האריחים שבתוך המסך
-  var CULL = null, TILE = 700;
-  function bboxOf(c) {
-    var t = c.tagName && c.tagName.toLowerCase();
-    var sh = t === 'g' ? (c.querySelector('rect, path, circle') || null) : c;
-    if (!sh) return null;
-    var st = sh.tagName.toLowerCase(), n = function (a) { return parseFloat(sh.getAttribute(a)) || 0; };
-    if (st === 'rect') return [n('x') - 40, n('y') - 10, n('x') + n('width') + 40, n('y') + n('height') + 10];
-    if (st === 'circle') return [n('cx') - n('r'), n('cy') - n('r'), n('cx') + n('r'), n('cy') + n('r')];
-    var d = sh.getAttribute('d'); if (!d) return null;
-    var tok = d.match(/[MLCVHmlcvh]|-?\d*\.?\d+(?:e-?\d+)?/g) || [], cmd = 'M', xs = [], ys = [], i = 0, k = 0;
-    for (i = 0; i < tok.length; i++) {
-      var w = tok[i];
-      if (/[A-Za-z]/.test(w)) { cmd = w.toUpperCase(); k = 0; continue; }
-      var v = parseFloat(w);
-      if (cmd === 'V') ys.push(v); else if (cmd === 'H') xs.push(v); else { (k % 2 ? ys : xs).push(v); k++; }
+  /*
+   * בכל הדורות יש אלפי כרטיסים וקווים (עשרות אלפי רכיבי SVG). הם מחולקים לאריחים, ואריח נבנה רק כשהוא
+   * נכנס למסך. אריח שיצא מהמסך מוסתר, ואחרי שהצטברו הרבה אריחים הרחוקים ביותר מוסרים. כך המסך נשאר קל:
+   * כמה אלפי רכיבים במקום שבעים אלף, והגלילה וההגדלה חלקות.
+   */
+  var CULL = null, TILE = 700, TILE_KEEP = 140;
+  function cullStart() { CULL = { tiles: [], map: {}, built: 0, stamp: 0, hot: null }; }
+  // b: [x0, y0, x1, y1] של הפריט. make: בונה את הרכיב כשצריך אותו
+  function cullAdd(layer, which, b, make) {
+    // פריט ארוך מאוד (קו שחוצה חצי תקופה) עומד בפני עצמו, כדי שלא ימתח אריח שלם על פני המסך
+    var long = b[2] - b[0] > TILE * 2 || b[3] - b[1] > TILE * 2;
+    var key = long ? '' : which + Math.floor((b[0] + b[2]) / 2 / TILE) + ',' + Math.floor((b[1] + b[3]) / 2 / TILE);
+    var t = key ? CULL.map[key] : null;
+    if (!t) {
+      t = { layer: layer, items: [], x0: b[0], y0: b[1], x1: b[2], y1: b[3], g: null, on: false, seen: 0 };
+      CULL.tiles.push(t); if (key) CULL.map[key] = t;
+    } else {
+      if (b[0] < t.x0) t.x0 = b[0]; if (b[1] < t.y0) t.y0 = b[1]; if (b[2] > t.x1) t.x1 = b[2]; if (b[3] > t.y1) t.y1 = b[3];
     }
-    if (!xs.length || !ys.length) return null;
-    return [Math.min.apply(null, xs) - 4, Math.min.apply(null, ys) - 4, Math.max.apply(null, xs) + 4, Math.max.apply(null, ys) + 4];
+    t.items.push(make);
   }
-  function buildCull() {
-    CULL = { tiles: [] };
-    [el.links, el.nodes].forEach(function (layer) {
-      var kids = Array.prototype.slice.call(layer.childNodes), map = {}, order = [];
-      kids.forEach(function (c) {
-        var b = bboxOf(c); if (!b) return;
-        var key = Math.floor((b[0] + b[2]) / 2 / TILE) + ',' + Math.floor((b[1] + b[3]) / 2 / TILE), t = map[key];
-        if (!t) { t = map[key] = { g: svg('g', { 'class': 'tile' }), x0: b[0], y0: b[1], x1: b[2], y1: b[3], on: true }; order.push(t); }
-        else { t.x0 = Math.min(t.x0, b[0]); t.y0 = Math.min(t.y0, b[1]); t.x1 = Math.max(t.x1, b[2]); t.y1 = Math.max(t.y1, b[3]); }
-        t.g.appendChild(c);
-      });
-      order.forEach(function (t) { layer.appendChild(t.g); CULL.tiles.push(t); });
-    });
+  function buildTile(t) {
+    var g = svg('g', { 'class': 'tile' });
+    for (var i = 0; i < t.items.length; i++) g.appendChild(t.items[i]());
+    t.g = g; t.layer.appendChild(g); CULL.built++;
   }
   function cullNow() {
     if (!CULL) return;
-    var v = state.view, W = el.canvas.clientWidth || 1400, H = el.canvas.clientHeight || 900, m = 260;
+    var v = state.view, W = el.canvas.clientWidth || 1400, H = el.canvas.clientHeight || 900, m = 320;
     var x0 = (-v.x - m) / v.k, x1 = (W - v.x + m) / v.k, y0 = (-v.y - m) / v.k, y1 = (H - v.y + m) / v.k;
-    CULL.tiles.forEach(function (t) {
-      var on = t.x1 >= x0 && t.x0 <= x1 && t.y1 >= y0 && t.y0 <= y1;
-      if (on !== t.on) { t.on = on; t.g.style.display = on ? '' : 'none'; }
-    });
+    var all = !!state.eraEager, stamp = ++CULL.stamp, list = CULL.tiles, i, t, on;
+    for (i = 0; i < list.length; i++) {
+      t = list[i];
+      on = all || (t.x1 >= x0 && t.x0 <= x1 && t.y1 >= y0 && t.y0 <= y1);
+      if (on) {
+        if (!t.g) buildTile(t); else if (!t.on) t.g.style.display = '';
+        t.on = true; t.seen = stamp;
+      } else if (t.on) { t.on = false; t.g.style.display = 'none'; }
+    }
+    if (!all && CULL.built > TILE_KEEP * 2) trimTiles();
+  }
+  // מסירים את האריחים שלא נראו הכי הרבה זמן, עד שנשארים TILE_KEEP. אריח שבמסך לא מוסר לעולם
+  function trimTiles() {
+    var off = CULL.tiles.filter(function (t) { return t.g && !t.on; }).sort(function (a, b) { return a.seen - b.seen; });
+    for (var i = 0; i < off.length && CULL.built > TILE_KEEP; i++) {
+      var t = off[i];
+      // אריח שהמיקוד של המקלדת בתוכו נשאר, כדי שהמיקוד לא ייעלם
+      if (document.activeElement && t.g.contains(document.activeElement)) continue;
+      t.layer.removeChild(t.g); t.g = null; CULL.built--;
+    }
   }
   // ציור התצוגה: פעם אחת בכל תמונה של המסך, גם כשמגיעים הרבה אירועי גלילה בבת אחת
   var paint = { raf: 0, idle: 0 };
@@ -1219,7 +1284,7 @@
     paint.idle = setTimeout(function () { el.canvas.classList.remove('is-moving'); }, 180);
     // רחוק מאוד: האותיות קטנות מכדי לקרוא, ולא מציירים אותן
     el.canvas.classList.toggle('is-far', v.k < 0.3);
-    if (el.zoomPct) { var pc = Math.round(v.k * 100) + '%'; if (el.zoomPct.textContent !== pc) el.zoomPct.textContent = pc; }
+    if (el.zoomPct) { var pc = Math.round(v.k * 100) + '%'; if (el.zoomPct.textContent !== pc) { el.zoomPct.textContent = pc; el.zoomPct.setAttribute('aria-label', 'גודל התצוגה ' + pc + '. לחיצה מחזירה לגודל רגיל'); } }
     cullNow();
     if (state.mode === 'eras') syncEraNow();
   }
@@ -1344,7 +1409,7 @@
   var CORPUS_LABEL = { 'שם הגדולים': 'שם הגדולים לחיד"א', 'תנ"ך': 'תנ"ך', 'משנה': 'משנה', 'תוספתא': 'תוספתא', 'מדרש': 'מדרש', 'זוהר': 'זוהר', 'ירושלמי': 'תלמוד ירושלמי', 'בבלי': 'תלמוד בבלי', 'ראשונים': 'ראשונים',
     'רמב"ם': 'רמב"ם', 'שער הגלגולים': 'שער הגלגולים', 'סדר הדורות': 'סדר הדורות', 'אגרת רב שרירא': 'אגרת רב שרירא גאון',
     'קורא הדורות': 'קורא הדורות', 'סדר עולם': 'סדר עולם רבה', 'סדר עולם זוטא': 'סדר עולם זוטא', 'שבחי הבעש"ט': 'שבחי הבעש"ט', 'ילקוט יוסף': 'ילקוט יוסף', 'השינויים שלי': 'השינויים שלי',
-    'ראשונים על התנ"ך': 'ראשונים על התנ"ך', 'אחרונים על התנ"ך': 'אחרונים על התנ"ך', 'תשובות הגאונים': 'תשובות הגאונים', 'חיי מוהר"ן': 'חיי מוהר"ן', 'ספרי החיד"א': 'ספרי החיד"א' };
+    'ראשונים על התנ"ך': 'ראשונים על התנ"ך', 'ראשונים על המשנה': 'ראשונים על המשנה', 'אחרונים על התנ"ך': 'אחרונים על התנ"ך', 'תשובות הגאונים': 'תשובות הגאונים', 'חיי מוהר"ן': 'חיי מוהר"ן', 'ספרי החיד"א': 'ספרי החיד"א' };
   // ספרים שכל הקבוצה שלהם היא ספר אחד: על הכפתור מופיע רק המקום
   var ONE_BOOK = { 'סדר עולם': 1, 'סדר עולם זוטא': 1, 'סדר הדורות': 1, 'שער הגלגולים': 1, 'אגרת רב שרירא': 1, 'קורא הדורות': 1, 'שבחי הבעש"ט': 1, 'ילקוט יוסף': 1 };
   function relBlock(e) {
@@ -1406,7 +1471,7 @@
    * תיקון נשמר אצל המשתמש (storage, מפתח corrections). השליחה פותחת בדפדפן דף "בעיה חדשה" בגיטהב
    * עם התיקונים כבר כתובים בו, והמשתמש לוחץ שם על השליחה. אין בתוסף שום סיסמה או אסימון.
    */
-  var VERSION = '1.4.118';
+  var VERSION = '1.5.6';
   var DEFAULT_REPO = 'elicohen8565-hue/kishrei-dorot';
   var MAX_URL = 7000;
   var fixes = { items: [], repo: DEFAULT_REPO };
@@ -1420,8 +1485,7 @@
       openFixDlg({ about: 'על ' + p.name + (G.eras[p.era] ? ' (' + G.eras[p.era] + ')' : ''), refs: '' });
     });
     el.fixCancel.addEventListener('click', closeFixDlg);
-    el.fixDlg.addEventListener('pointerdown', function (e) { if (e.target === el.fixDlg) closeFixDlg(); });
-    el.fixDlg.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeFixDlg(); } });
+    bindDlg(el.fixDlg, closeFixDlg);
     el.fixForm.addEventListener('submit', function (e) {
       e.preventDefault();
       var text = el.fixText.value.trim();
@@ -1455,11 +1519,11 @@
     el.fixDlg.setAttribute('data-refs', ctx.refs || '');
     el.fixAbout.textContent = ctx.about + (ctx.refs ? '\n' + 'מקורות: ' + ctx.refs : '');
     el.fixText.value = ''; el.fixSrc.value = '';
-    el.fixDlg.hidden = false;
+    showDlg(el.fixDlg);
     el.fixText.focus();
   }
   function closeFixDlg() {
-    el.fixDlg.hidden = true;
+    hideDlg(el.fixDlg);
     if (fixReturn && fixReturn.focus && document.contains(fixReturn)) fixReturn.focus();
     fixReturn = null;
   }
@@ -1659,9 +1723,11 @@
     el.editPersonBtn.addEventListener('click', function () { if (state.focus != null) openEditDlg(); });
     el.addPersonBtn.addEventListener('click', function () { openEditDlg(true); });
     el.editClose.addEventListener('click', closeEditDlg);
-    el.editDlg.addEventListener('pointerdown', function (e) { if (e.target === el.editDlg) closeEditDlg(); });
-    el.editDlg.addEventListener('keydown', function (e) { if (e.key === 'Escape') { e.stopPropagation(); closeEditDlg(); } });
-    REL_OPTS.forEach(function (o) { var op = document.createElement('option'); op.value = o.v; op.textContent = o.label; el.editRelType.appendChild(op); });
+    bindDlg(el.editDlg, closeEditDlg);
+    el.editRelType = makePick(REL_OPTS, 'מי הוא');
+    el.editRelType.id = 'editRelType';
+    el.editRelTypeBox.appendChild(el.editRelType);
+    bindNameSuggest(el.editRelName, el.editRelSuggest);
     el.editRename.addEventListener('click', function () {
       var F = G.P[state.focus], to = el.editName.value.replace(/\s+/g, ' ').trim();
       if (!to || to === F.name) { el.editName.focus(); return; }
@@ -1704,24 +1770,18 @@
       openEditDlg();
       toast('"' + name + '" נוסף. עכשיו אפשר להוסיף לו קשרים.');
     });
-    fillNames();
   }
-  function fillNames() {
-    if (!el.editNames) return;
-    var frag = document.createDocumentFragment();
-    G.P.forEach(function (p) { var o = document.createElement('option'); o.value = p.name; frag.appendChild(o); });
-    el.editNames.innerHTML = ''; el.editNames.appendChild(frag);
-  }
+  function fillNames() { /* רשימת השמות נבנית עכשיו תוך כדי הקלדה (bindNameSuggest) */ }
   function openEditDlg(isNew) {
     editReturn = document.activeElement; delArmed = false;
     closeBubble(true);
     el.editNewBox.hidden = !isNew; el.editMain.hidden = !!isNew || state.focus == null;
     fillEditDlg();
-    el.editDlg.hidden = false;
+    showDlg(el.editDlg);
     (isNew ? el.editNewName : el.editName).focus();
   }
   function closeEditDlg() {
-    el.editDlg.hidden = true;
+    hideDlg(el.editDlg);
     if (editReturn && editReturn.focus && document.contains(editReturn)) editReturn.focus();
     editReturn = null;
   }
@@ -1740,9 +1800,8 @@
       var other = e.a === F.i ? e.b : e.a, O = G.P[other];
       var li = document.createElement('li'); li.className = 'edit-rel';
       var nm = document.createElement('span'); nm.className = 'edit-rel-name'; nm.textContent = O.name; li.appendChild(nm);
-      var sel = document.createElement('select'); sel.setAttribute('aria-label', 'הקשר של ' + O.name);
-      var cur = optOfEdge(e, F.i);
-      REL_OPTS.forEach(function (o) { var op = document.createElement('option'); op.value = o.v; op.textContent = o.label; if (o.v === cur) op.selected = true; sel.appendChild(op); });
+      var sel = makePick(REL_OPTS, 'הקשר של ' + O.name);
+      sel.value = optOfEdge(e, F.i);
       sel.addEventListener('change', function () {
         var r = relFromOpt(sel.value, F.name, O.name, F.fem);
         pushEdit({ op: 'changeRel', t: e.t, a: G.P[e.a].name, b: G.P[e.b].name, t2: r.t, a2: r.a, b2: r.b, refs: refsText(e),
@@ -1758,6 +1817,143 @@
       el.editRels.appendChild(li);
     });
   }
+  // ---------------------------------------------------------------- חלונות ורשימות בחירה
+  // <dialog> של הדפדפן: המיקוד נשאר בתוך החלון, Escape סוגר, ומה שמאחוריו לא לחיץ
+  function dlgOpen(d) { return !!d && d.hasAttribute('open'); }
+  function showDlg(d) { if (dlgOpen(d)) return; if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', ''); }
+  function hideDlg(d) { if (!dlgOpen(d)) return; if (typeof d.close === 'function') d.close(); else d.removeAttribute('open'); }
+  function bindDlg(d, close) {
+    // לחיצה על הרקע הכהה שמסביב סוגרת (הרקע הוא ה-dialog עצמו; התוכן יושב ב-dlg-in)
+    d.addEventListener('pointerdown', function (e) { if (e.target === d) close(); });
+    // Escape: הדפדפן שולח cancel. סוגרים בדרך שלנו, כדי שהמיקוד יחזור למקום שממנו נפתח החלון
+    d.addEventListener('cancel', function (e) { e.preventDefault(); close(); });
+    d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(); } });
+  }
+  // מקום לרשימה צפה, מתחת לשדה או לכפתור שפתח אותה (ומעליו כשאין מקום למטה). position: fixed, כדי שגלילה פנימית לא תחתוך אותה
+  function placePop(pop, anchor) {
+    if (!anchor.getBoundingClientRect) return;
+    var r = anchor.getBoundingClientRect(), vh = window.innerHeight || 700, vw = window.innerWidth || 1000;
+    // בתוך <dialog> פתוח, fixed נמדד מהחלון כולו (ה-dialog בשכבה העליונה ואין לו transform)
+    var below = vh - r.bottom - 8, above = r.top - 8, h = Math.min(pop.scrollHeight || 240, 320);
+    var up = below < Math.min(h, 160) && above > below;
+    pop.style.position = 'fixed';
+    pop.style.insetInlineStart = 'auto'; pop.style.insetInlineEnd = 'auto';
+    pop.style.left = Math.max(8, Math.min(r.left, vw - r.width - 8)) + 'px';
+    pop.style.width = r.width + 'px';
+    pop.style.maxHeight = Math.max(120, Math.min(320, up ? above : below)) + 'px';
+    if (up) { pop.style.top = 'auto'; pop.style.bottom = (vh - r.top + 4) + 'px'; }
+    else { pop.style.bottom = 'auto'; pop.style.top = (r.bottom + 4) + 'px'; }
+  }
+  /*
+   * רשימת בחירה בתוך הדף, במקום select של הדפדפן (שהחלון שלו לא נראה כמו אוצריא). מתנהגת כמו select:
+   * יש לה value, והיא שולחת change. מקלדת: חצים, Home ו-End, Enter או רווח לבחירה, Escape לסגירה, ואות קופצת לפריט.
+   */
+  var pickSeq = 0;
+  function makePick(opts, label) {
+    var box = document.createElement('div'); box.className = 'pick';
+    var id = 'pick' + (++pickSeq);
+    var btn = document.createElement('button'); btn.type = 'button'; btn.className = 'pick-btn';
+    btn.setAttribute('role', 'combobox'); btn.setAttribute('aria-haspopup', 'listbox'); btn.setAttribute('aria-expanded', 'false'); btn.setAttribute('aria-controls', id);
+    var txt = document.createElement('span'); txt.className = 'pick-text'; btn.appendChild(txt);
+    var ch = svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': '2', 'stroke-linecap': 'round', 'stroke-linejoin': 'round', 'aria-hidden': 'true', 'class': 'pick-ic' });
+    ch.appendChild(svg('path', { d: 'm6 9 6 6 6-6' })); btn.appendChild(ch);
+    var list = document.createElement('ul'); list.className = 'pick-list'; list.id = id; list.setAttribute('role', 'listbox'); list.setAttribute('aria-label', label || ''); list.hidden = true;
+    var value = opts.length ? opts[0].v : '', active = 0, typed = '', typedT = 0;
+    opts.forEach(function (o, i) {
+      var li = document.createElement('li'); li.setAttribute('role', 'option'); li.id = id + '-' + i; li.textContent = o.label;
+      li.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+      li.addEventListener('click', function () { choose(i, true); close(true); });
+      li.addEventListener('pointermove', function () { if (active !== i) setActive(i); });
+      list.appendChild(li);
+    });
+    function indexOf(v) { for (var i = 0; i < opts.length; i++) if (opts[i].v === v) return i; return -1; }
+    function sync() {
+      var i = indexOf(value), lab = i >= 0 ? opts[i].label : '';
+      txt.textContent = lab;
+      btn.setAttribute('aria-label', (label ? label + ': ' : '') + lab);
+      Array.prototype.forEach.call(list.children, function (li, k) { li.setAttribute('aria-selected', String(k === i)); });
+    }
+    function setActive(i) {
+      active = Math.max(0, Math.min(opts.length - 1, i));
+      Array.prototype.forEach.call(list.children, function (li, k) { li.classList.toggle('is-active', k === active); });
+      btn.setAttribute('aria-activedescendant', id + '-' + active);
+      var cur = list.children[active]; if (cur && cur.scrollIntoView && !list.hidden) cur.scrollIntoView({ block: 'nearest' });
+    }
+    function open() {
+      if (!list.hidden) return;
+      list.hidden = false; btn.setAttribute('aria-expanded', 'true'); placePop(list, btn);
+      setActive(Math.max(0, indexOf(value)));
+    }
+    function close(focus) {
+      if (list.hidden) return;
+      list.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.removeAttribute('aria-activedescendant');
+      if (focus) btn.focus();
+    }
+    function choose(i, fire) {
+      if (i < 0 || i >= opts.length) return;
+      var was = value; value = opts[i].v; sync();
+      if (fire && was !== value) box.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    btn.addEventListener('click', function () { if (list.hidden) open(); else close(false); });
+    btn.addEventListener('keydown', function (e) {
+      var k = e.key;
+      if (k === 'ArrowDown' || k === 'ArrowUp') { e.preventDefault(); if (list.hidden) open(); else setActive(active + (k === 'ArrowDown' ? 1 : -1)); }
+      else if (k === 'Home' && !list.hidden) { e.preventDefault(); setActive(0); }
+      else if (k === 'End' && !list.hidden) { e.preventDefault(); setActive(opts.length - 1); }
+      else if ((k === 'Enter' || k === ' ') && !list.hidden) { e.preventDefault(); choose(active, true); close(true); }
+      else if (k === 'Escape' && !list.hidden) { e.preventDefault(); e.stopPropagation(); close(true); }
+      else if (k === 'Tab') close(false);
+      else if (k.length === 1 && k !== ' ') {
+        // אות: קופצים לפריט שמתחיל בה (כמה אותיות ברצף מצטרפות)
+        clearTimeout(typedT); typed += k; typedT = setTimeout(function () { typed = ''; }, 700);
+        for (var i = 0; i < opts.length; i++) if (opts[i].label.indexOf(typed) === 0) { if (list.hidden) choose(i, true); else setActive(i); break; }
+      }
+    });
+    btn.addEventListener('blur', function () { close(false); });
+    box.appendChild(btn); box.appendChild(list);
+    Object.defineProperty(box, 'value', { get: function () { return value; }, set: function (v) { if (indexOf(v) >= 0) { value = v; sync(); } } });
+    sync();
+    return box;
+  }
+  // הצעות לשם תוך כדי הקלדה (במקום datalist של הדפדפן): אותו חיפוש כמו בלוח, כולל שמות נוספים
+  function bindNameSuggest(input, list) {
+    var items = [], active = -1;
+    function close() { list.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); active = -1; }
+    function mark() {
+      Array.prototype.forEach.call(list.children, function (li, i) { li.setAttribute('aria-selected', String(i === active)); });
+      if (active >= 0) { input.setAttribute('aria-activedescendant', list.children[active].id); if (list.children[active].scrollIntoView) list.children[active].scrollIntoView({ block: 'nearest' }); }
+      else input.removeAttribute('aria-activedescendant');
+    }
+    var skip = false;
+    // אחרי בחירה מודיעים לשאר הדף שהשם השתנה, בלי לפתוח שוב את ההצעות
+    function take(name) { input.value = name; close(); skip = true; try { input.dispatchEvent(new Event('input', { bubbles: true })); } finally { skip = false; } }
+    function render() {
+      var q = input.value;
+      items = KG.norm(q) ? KG.search(G, q, 8).filter(function (p) { return state.focus == null || p.i !== state.focus; }) : [];
+      list.innerHTML = '';
+      // שם שכבר נבחר בדיוק: אין מה להציע
+      if (!items.length || (items.length === 1 && items[0].name === q.trim())) { close(); return; }
+      items.forEach(function (p, i) {
+        var li = document.createElement('li'); li.setAttribute('role', 'option'); li.id = list.id + '-' + i; li.setAttribute('aria-selected', 'false');
+        var a = document.createElement('span'); a.className = 's-name'; a.textContent = p.name;
+        var b = document.createElement('span'); b.className = 's-meta'; b.textContent = [bandTitle(p.i) || G.eras[p.era], p.deg + ' קשרים'].filter(Boolean).join(' · ');
+        li.appendChild(a); li.appendChild(b);
+        li.addEventListener('pointerdown', function (e) { e.preventDefault(); take(p.name); });
+        list.appendChild(li);
+      });
+      active = -1; list.hidden = false; input.setAttribute('aria-expanded', 'true'); placePop(list, input);
+    }
+    input.addEventListener('input', function () { if (!skip) render(); });
+    input.addEventListener('keydown', function (e) {
+      if (list.hidden) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); active = (active + 1) % items.length; mark(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); active = (active - 1 + items.length) % items.length; mark(); }
+      else if (e.key === 'Enter' && active >= 0) { e.preventDefault(); take(items[active].name); }
+      else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    });
+    input.addEventListener('blur', close);
+  }
+
   function deleteRel(e) {
     var keep = state.focus != null ? G.P[state.focus].name : null;
     pushEdit({ op: 'delRel', t: e.t, a: G.P[e.a].name, b: G.P[e.b].name, refs: /u/.test(e.f) ? '' : refsText(e),

@@ -168,19 +168,21 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 14 6-6 6 6"/></svg>
           </button>
         </div>
-        <div class="canvas" id="canvas" tabindex="0" aria-label="אילן הקשרים. גרירה או שתי אצבעות להזזה, צביטה או Ctrl עם גלגלת להגדלה">
-          <svg id="svg" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="focusName">
+        <div class="canvas" id="canvas" tabindex="0" role="group" aria-label="אילן הקשרים. גרירה או שתי אצבעות להזזה, צביטה או Ctrl עם גלגלת להגדלה, חצים להזזה במקלדת">
+          <svg id="svg" xmlns="http://www.w3.org/2000/svg">
             <g id="viewport"><g id="links"></g><g id="labels"></g><g id="nodes"></g></g>
           </svg>
-          <div class="era-now" id="eraNow" aria-hidden="true" hidden></div>
-          <button type="button" class="eras-all-btn eras-only" id="erasAllBtn" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v6M12 10l-6 5M12 10l6 5M6 15v4M18 15v4M12 10v9"/></svg>
-            <span id="erasAllText">הצג את כולם</span>
-          </button>
+          <div class="canvas-top">
+            <div class="era-now" id="eraNow" aria-hidden="true" hidden></div>
+            <button type="button" class="eras-all-btn eras-only" id="erasAllBtn" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v6M12 10l-6 5M12 10l6 5M6 15v4M18 15v4M12 10v9"/></svg>
+              <span id="erasAllText">הצג את כולם</span>
+            </button>
+          </div>
           <div class="zoom" role="group" aria-label="הגדלה">
             <button type="button" class="icon-btn" id="zoomIn" title="הגדלה (+)" aria-label="הגדלה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
             <button type="button" class="icon-btn" id="zoomOut" title="הקטנה (-)" aria-label="הקטנה"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg></button>
-            <button type="button" class="zoom-pct" id="zoomPct" title="חזרה לגודל רגיל (0)" aria-label="גודל התצוגה. לחיצה מחזירה לגודל רגיל">100%</button>
+            <button type="button" class="zoom-pct" id="zoomPct" title="חזרה לגודל רגיל (0)" aria-label="גודל התצוגה 100%. לחיצה מחזירה לגודל רגיל">100%</button>
             <button type="button" class="icon-btn" id="zoomFit" title="התאמה למסך (Home)" aria-label="התאמה למסך"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
           </div>
           <div class="empty" id="empty">
@@ -200,8 +202,8 @@
     </div>
     <div class="bubble-body" id="bubbleBody"></div>
   </div>
-  <div class="dlg-back" id="fixDlg" hidden>
-    <form class="dlg" id="fixForm" role="dialog" aria-modal="true" aria-labelledby="fixTitle">
+  <dialog class="dlg" id="fixDlg" aria-labelledby="fixTitle">
+    <form class="dlg-in" id="fixForm">
       <h3 class="dlg-title" id="fixTitle">דיווח על טעות</h3>
       <p class="dlg-about" id="fixAbout"></p>
       <label class="fld"><span>מה לא נכון, ומה צריך להיות</span><textarea id="fixText" rows="4" required></textarea></label>
@@ -212,9 +214,9 @@
         <button type="button" class="btn btn-ghost" id="fixCancel">ביטול</button>
       </div>
     </form>
-  </div>
-  <div class="dlg-back" id="editDlg" hidden>
-    <div class="dlg dlg-edit" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+  </dialog>
+  <dialog class="dlg dlg-edit" id="editDlg" aria-labelledby="editTitle">
+    <div class="dlg-in">
       <h3 class="dlg-title" id="editTitle">עריכה</h3>
       <div id="editNewBox" hidden>
         <label class="fld"><span>שם</span><input id="editNewName" type="text" autocomplete="off"></label>
@@ -228,8 +230,12 @@
         </div>
         <h4 class="edit-sub">הוספת קשר</h4>
         <div class="edit-grid">
-          <label class="fld"><span>מי הוא</span><select id="editRelType"></select></label>
-          <label class="fld"><span>שם (קיים או חדש)</span><input id="editRelName" type="text" list="editNames" autocomplete="off"></label>
+          <div class="fld"><span id="editRelTypeLabel">מי הוא</span><span id="editRelTypeBox"></span></div>
+          <div class="fld fld-suggest">
+            <label for="editRelName">שם (קיים או חדש)</label>
+            <input id="editRelName" type="text" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="editRelSuggest">
+            <ul class="suggest" id="editRelSuggest" role="listbox" aria-label="שמות מהאילן" hidden></ul>
+          </div>
         </div>
         <label class="chk"><input id="editRelFem" type="checkbox"> אישה (אם השם חדש)</label>
         <label class="fld"><span>מקור (לא חובה)</span><input id="editRelSrc" type="text" autocomplete="off" placeholder="למשל: בראשית ד, יט"></label>
@@ -240,9 +246,8 @@
       </div>
       <p class="dlg-hint">כל שינוי נשמר אצלך מיד, ומופיע ברשימה שבצד. משם אפשר לבטל אותו, או לשלוח אותו כדיווח.</p>
       <div class="dlg-actions"><button type="button" class="btn btn-ghost" id="editClose">סגירה</button></div>
-      <datalist id="editNames"></datalist>
     </div>
-  </div>
+  </dialog>
   <div class="tip" id="tip" role="tooltip" hidden></div>
   <div class="toast" id="toast" role="status" hidden></div>
 

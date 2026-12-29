@@ -13,7 +13,7 @@ const G = KG.build(DATA);
 check(G.P.length > 500, 'יש מאות דמויות: ' + G.P.length);
 check(G.E.every(e => e.refs.length >= 1), 'לכל קשר יש לפחות מקור אחד');
 check(G.E.every(e => e.a !== e.b), 'אין קשר של אדם לעצמו');
-const ORDER = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'סדר עולם': 3.4, 'סדר עולם זוטא': 3.45, 'מדרש': 3.5, 'זוהר': 3.7, 'ירושלמי': 4, 'בבלי': 5, 'אגרת רב שרירא': 5.2, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8, 'קורא הדורות': 8.5, 'שם הגדולים': 8.9, 'שבחי הבעש"ט': 9, 'ילקוט יוסף': 9.5, 'תשובות הגאונים': 6.0, 'ספרי החיד"א': 9.2, 'חיי מוהר"ן': 9.3 };
+const ORDER = { 'תנ"ך': 1, 'משנה': 2, 'תוספתא': 3, 'סדר עולם': 3.4, 'סדר עולם זוטא': 3.45, 'מדרש': 3.5, 'זוהר': 3.7, 'ירושלמי': 4, 'בבלי': 5, 'אגרת רב שרירא': 5.2, 'ראשונים': 5.5, 'רמב"ם': 6, 'שער הגלגולים': 7, 'סדר הדורות': 8, 'קורא הדורות': 8.5, 'שם הגדולים': 8.9, 'שבחי הבעש"ט': 9, 'ילקוט יוסף': 9.5, 'תשובות הגאונים': 6.0, 'ספרי החיד"א': 9.2, 'חיי מוהר"ן': 9.3, 'ראשונים על המשנה': 6.6 };
 // מדרשי הלכה לפני הזוהר והירושלמי, ומדרשי אגדה אחרי הירושלמי: בודקים את הסדר בלי המדרשים, ואת המדרשים לפי מקומם בטבלת הספרים
 const MAIN = e => e.refs.filter(r => !/^(מדרש|זוהר)$/.test(DATA.books[r[0]].c));
 const CMORD = { 'רש"י': 5.45, 'רשב"ם': 5.5, 'אבן עזרא': 5.55, 'רד"ק': 5.95, 'רמב"ן': 6.1, 'דעת זקנים': 6.15, 'רלב"ג': 6.3, 'אברבנאל': 6.6, 'ספורנו': 6.7, 'גור אריה': 6.9, 'אור החיים': 7.9, 'מצודת דוד': 8.2, 'מלבי"ם': 8.7, 'העמק דבר': 8.8 };
@@ -130,9 +130,17 @@ async function page(opts) {
   w.Element.prototype.getBoundingClientRect = function () { return { left: 100, top: 100, right: 130, bottom: 130, width: this.id === 'canvas' ? 1000 : 30, height: this.id === 'canvas' ? 700 : 30 }; };
   w.SVGElement.prototype.getBoundingClientRect = w.Element.prototype.getBoundingClientRect;
   mockHost(w, opts);
+  // jsdom עוד לא מממש showModal ו-close של <dialog>
+  if (!w.HTMLDialogElement.prototype.showModal) {
+    w.HTMLDialogElement.prototype.showModal = function () { this.setAttribute('open', ''); };
+    w.HTMLDialogElement.prototype.close = function () { this.removeAttribute('open'); this.dispatchEvent(new w.Event('close')); };
+  }
   for (const f of ['js/theme.js', 'js/data.js', 'js/graph.js', 'js/eras.js', 'js/order.js', 'js/app.js']) w.eval(fs.readFileSync(path.join(ROOT, f), 'utf8').replace(/if \(typeof module !== 'undefined' && module.exports\) module\.exports = api;\s*else /, ''));
   w.Otzaria._emit('plugin.boot', { theme: { mode: 'dark', colorScheme: { primary: '#d0bcff', onPrimary: '#381e72' } } });
   await new Promise(r => setTimeout(r, 30));
+  // "כל הדורות" בונה רק את מה שבמסך. הבדיקות הכלליות סופרות את כל העץ, ולכן כאן הכול נבנה מיד;
+  // הבנייה לפי המסך נבדקת בנפרד, למטה (opts.lazy).
+  if (!opts || !opts.lazy) w.__kd.state.eraEager = true;
   return w;
 }
 (async () => {
@@ -301,11 +309,11 @@ async function page(opts) {
   // תיקונים
   calls.length = 0;
   d.getElementById('fixPersonBtn').click();
-  check(!d.getElementById('fixDlg').hidden && /איסי/.test(d.getElementById('fixAbout').textContent), 'חלון דיווח על טעות נפתח עם הדמות');
+  check(d.getElementById('fixDlg').open && /איסי/.test(d.getElementById('fixAbout').textContent), 'חלון דיווח על טעות נפתח עם הדמות');
   d.getElementById('fixText').value = 'צריך לבדוק';
   d.getElementById('fixSrc').value = 'מועד קטן כ:';
   d.getElementById('fixForm').dispatchEvent(new w.Event('submit', { cancelable: true }));
-  check(d.getElementById('fixDlg').hidden && d.querySelectorAll('#fixList .fix-item').length === 1, 'התיקון נשמר ומוצג ברשימה');
+  check(!d.getElementById('fixDlg').open && d.querySelectorAll('#fixList .fix-item').length === 1, 'התיקון נשמר ומוצג ברשימה');
   const st = calls.find(c => c[0] === 'storage.set' && c[1].key === 'corrections');
   check(st && st[1].value.items[0].text === 'צריך לבדוק' && st[1].value.items[0].src === 'מועד קטן כ:', 'התיקון נשמר באחסון של התוסף');
   check(d.getElementById('fixRepo').value === 'elicohen8565-hue/kishrei-dorot' && !d.getElementById('fixSend').disabled, 'מאגר מוצע וכפתור שליחה פעיל');
@@ -395,7 +403,7 @@ async function page(opts) {
   function findW(n) { return K().P.find(p => p.name === n); }
   we.__kd.setFocus(findW('למך בן מתושאל').i, true);
   wd.getElementById('editPersonBtn').click();
-  check(!wd.getElementById('editDlg').hidden && /עריכת למך בן מתושאל/.test(wd.getElementById('editTitle').textContent), 'חלון העריכה נפתח');
+  check(wd.getElementById('editDlg').open && /עריכת למך בן מתושאל/.test(wd.getElementById('editTitle').textContent), 'חלון העריכה נפתח');
   check(wd.querySelectorAll('#editRels .edit-rel').length >= 5, 'בחלון העריכה מופיעים הקשרים של למך');
   wd.getElementById('editRelType').value = 'childOf';
   wd.getElementById('editRelName').value = 'בת בדיקה';
@@ -414,11 +422,11 @@ async function page(opts) {
   check(hasW(KG.TYPE.PARENT, 'למך (מבני קין)', 'בת בדיקה'), 'אחרי שינוי השם הקשרים נשארים');
   // שינוי סוג קשר
   const relLi = Array.from(wd.querySelectorAll('#editRels .edit-rel')).find(li => /יבל/.test(li.textContent));
-  const sel = relLi.querySelector('select'); sel.value = 'student'; sel.dispatchEvent(new we.Event('change'));
+  const sel = relLi.querySelector('.pick'); sel.value = 'student'; sel.dispatchEvent(new we.Event('change'));
   check(hasW(KG.TYPE.TEACHER, 'למך (מבני קין)', 'יבל') && !hasW(KG.TYPE.PARENT, 'למך (מבני קין)', 'יבל'), 'שינוי סוג הקשר: מבן לתלמיד');
   // מחיקת קשר
   const li2 = Array.from(wd.querySelectorAll('#editRels .edit-rel')).find(li => /יובל/.test(li.textContent));
-  li2.querySelector('button').click();
+  li2.querySelector('button.btn').click();
   check(!hasW(KG.TYPE.PARENT, 'למך (מבני קין)', 'יובל'), 'מחיקת קשר');
   // מחיקת אדם: צריך שתי לחיצות
   we.__kd.setFocus(findW('צלה').i, true);
@@ -426,7 +434,7 @@ async function page(opts) {
   wd.getElementById('editDelPerson').click();
   check(findW('צלה'), 'לחיצה אחת עוד לא מוחקת');
   wd.getElementById('editDelPerson').click();
-  check(!findW('צלה') && wd.getElementById('editDlg').hidden, 'מחיקת אדם מהאילן');
+  check(!findW('צלה') && !wd.getElementById('editDlg').open, 'מחיקת אדם מהאילן');
   // ביטול המחיקה מהרשימה
   const items = Array.from(wd.querySelectorAll('#fixList .fix-item'));
   items.find(li => /מחיקת אדם/.test(li.textContent)).querySelector('.fix-del').click();
@@ -693,6 +701,15 @@ async function page(opts) {
     check(!DATA.persons.some((p, i) => p[0].includes(' (אביו של ') && !deg.get(i)), 'אין אב מצורת השם בלי שום קשר');
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
+  }
+  // 1.5.6: משנה, תוספתא וברטנורא; כפילויות שאוחדו
+  {
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    check(!!fE('שמאי', 'דוסתאי איש כפר יתמה', 1), 'דוסתאי איש כפר יתמה: "שמעתי משמאי הזקן" (משנה ערלה)');
+    check(!!fE('רבי עקיבא', 'חנניה בן חכינאי', 1), 'חנניה בן חכינאי "הרצה לפני רבי עקיבה" (תוספתא חגיגה)');
+    check(!!fE('רבי אליעזר', 'רבי אילעאי (אביו של רבי יהודה ברבי אלעאי)', 1), 'רבי אלעאי תלמיד רבי אליעזר (תוספתא זבחים)');
+    check(!G.P.some(p => p.name === 'רבי שמעון קשטילץ אשכנזי'), 'רבי שמעון קשטיאלץ: שני הכתיבים אוחדו');
+    check(!G.P.some(p => p.name === 'רבי מיאשא בריה דרבי יהושע בן לוי'), 'רבי מיאשא בר בריה דריב"ל: אוחד');
   }
   // 1.4.118: עוד קשרי דוד עם הצד המפורש, ותיקון רבי אליהו הלוי
   {
@@ -1444,6 +1461,114 @@ async function page(opts) {
   check(LB.heads.every(h => { const b = bx[h.band.i]; return !b || Math.abs(h.x - (b.x1 - 28)) < 1; }), 'הכותרת בקצה הרצועה');
   check(DATA.bandHow[pid('פלילה (אשת תרח)')] === 0 && DATA.bandHow[pid('עידית (אשת לוט)')] === 0, 'אשת פלוני: התקופה של בעלה, בלי ספק');
   check(LB.treeLinks.filter(l => l.a.band !== l.b.band).every(l => { const b = bx[l.b.band]; return l.b.y - LB.NODE_H / 2 - 12 > b.top + 70; }), 'קו מהתקופה הקודמת עובר מתחת לכותרת');
+  // ---------------- 1.5.0
+  // כל הדורות: נבנה רק מה שבמסך, והשאר נבנה כשמגיעים אליו
+  {
+    const wl = await page({ lazy: true }), dl = wl.document;
+    const tick = () => new Promise(r => setTimeout(r, 60));
+    dl.querySelector('[data-mode=eras]').click();
+    const L = wl.__kd.erasLayout();
+    const n0 = dl.querySelectorAll('#nodes .era-card').length;
+    check(n0 > 5 && n0 < L.nodes.length / 4, 'כל הדורות: בפתיחה נבנים רק הכרטיסים שבמסך: ' + n0 + ' מתוך ' + L.nodes.length);
+    check(dl.querySelectorAll('#viewport *').length < 12000, 'כל הדורות: המסך קל (פחות מ-12 אלף רכיבים): ' + dl.querySelectorAll('#viewport *').length);
+    check(dl.querySelectorAll('#links .band-box').length === 21 && dl.querySelectorAll('#links .spine-link').length === 82, 'רקע התקופות והשלשלת מצוירים תמיד');
+    const pidL = n => wl.__kd.G.P.find(p => p.name === n).i;
+    check(!!dl.querySelector('#nodes .era-card[data-p="' + pidL('אדם') + '"]') && !dl.querySelector('#nodes .era-card[data-p="' + pidL('רבי עקיבא') + '"]'), 'אדם מצויר בפתיחה, רבי עקיבא (רחוק למטה) עוד לא');
+    // גלילה למטה: נבנים כרטיסים חדשים
+    const seen = new Set([...dl.querySelectorAll('#nodes .era-card')].map(g => g.getAttribute('data-p')));
+    for (let i = 0; i < 6; i++) { dl.getElementById('canvas').dispatchEvent(new wl.WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true })); wl.__kd.state.view.y -= 1500; }
+    dl.getElementById('canvas').dispatchEvent(new wl.WheelEvent('wheel', { deltaY: 30, bubbles: true, cancelable: true }));
+    await tick();
+    const after = [...dl.querySelectorAll('#nodes .era-card')].map(g => g.getAttribute('data-p'));
+    check(after.some(p => !seen.has(p)), 'כל הדורות: גלילה בונה את הכרטיסים שנכנסו למסך');
+    check(dl.querySelectorAll('#nodes > g.tile').length > 3 && [...dl.querySelectorAll('#nodes > g.tile')].some(g => g.style.display === 'none'), 'אריח שיצא מהמסך מוסתר');
+    // קפיצה אל דמות רחוקה (מהכרטיס שלה): האריח שלה נבנה והיא מסומנת
+    wl.__kd.setFocus(pidL('רבי עקיבא'), false);
+    dl.getElementById('focusEra').click();
+    const ak = dl.querySelector('#nodes .era-card[data-p="' + pidL('רבי עקיבא') + '"]');
+    check(dl.body.classList.contains('mode-eras') && !!ak && ak.classList.contains('is-flash'), 'קפיצה אל דמות רחוקה בונה את הכרטיס שלה ומסמנת אותו');
+    // קווים שמופיעים רק כשעומדים על הכרטיס (אמו, רב נוסף, אמר בשם)
+    const cardFor = l => dl.querySelector('#nodes .era-card[data-p="' + l.getAttribute('data-a') + '"]') || dl.querySelector('#nodes .era-card[data-p="' + l.getAttribute('data-b') + '"]');
+    const hov = [...dl.querySelectorAll('#links .link.is-hover-only')].find(l => cardFor(l));
+    check(!!hov, 'יש קווים שמופיעים רק במעבר עכבר');
+    const cardA = cardFor(hov);
+    check(!!cardA, 'הכרטיס של הקו נמצא במסך');
+    cardA.dispatchEvent(new wl.MouseEvent('pointerenter'));
+    check(hov.classList.contains('is-hot') && dl.querySelectorAll('#links .link.is-hot').length >= 1, 'מעבר עכבר על כרטיס מדליק את הקווים שלו (גם בתוך האריחים)');
+    cardA.dispatchEvent(new wl.MouseEvent('pointerleave'));
+    check(!dl.querySelector('#links .link.is-hot'), 'יציאה מהכרטיס מכבה את הקווים');
+    // אריחים רחוקים מוסרים כשהצטברו הרבה, והמסך נשאר קל גם אחרי גלילה ארוכה
+    for (let i = 0; i < 90; i++) { wl.__kd.state.view.y -= 1400; dl.getElementById('canvas').dispatchEvent(new wl.WheelEvent('wheel', { deltaY: 10, bubbles: true, cancelable: true })); if (i % 6 === 5) await tick(); }
+    await tick();
+    check(dl.querySelectorAll('#viewport g.tile').length <= 300 && dl.querySelectorAll('#viewport *').length < 30000, 'אחרי גלילה ארוכה: אריחים רחוקים הוסרו (' + dl.querySelectorAll('#viewport g.tile').length + ' אריחים, ' + dl.querySelectorAll('#viewport *').length + ' רכיבים)');
+    // פתיחת ענף בונה את מה שנפתח מיד, בלי לחכות
+    wl.__kd.state.view.y = 20; dl.getElementById('canvas').dispatchEvent(new wl.WheelEvent('wheel', { deltaY: 1, bubbles: true, cancelable: true })); await tick();
+    const tg = dl.querySelector('#nodes .era-toggle:not(.is-open)');
+    if (tg) {
+      const tp = tg.getAttribute('data-toggle');
+      const kidsBefore = dl.querySelectorAll('#links .tree-link[data-a="' + tp + '"]').length;
+      tg.dispatchEvent(new wl.MouseEvent('click', { bubbles: true }));
+      const kids = [...dl.querySelectorAll('#links .tree-link[data-a="' + tp + '"]')];
+      check(kids.length > kidsBefore && kids.some(l => dl.querySelector('#nodes .era-card[data-p="' + l.getAttribute('data-b') + '"]')) &&
+        !!dl.querySelector('#nodes .era-toggle.is-open[data-toggle="' + tp + '"]'), 'פתיחת ענף מציירת מיד את הכרטיסים שנוספו (' + kidsBefore + ' ← ' + kids.length + ')');
+    }
+    else check(false, 'יש ענף סגור במסך');
+    // גודל שאפשר לקרוא בו, ו"התאמה למסך" מראה את כל הרוחב
+    check(wl.__kd.state.view.k >= 0.75, 'כל הדורות נפתח בגודל שאפשר לקרוא בו: ' + wl.__kd.state.view.k);
+    dl.getElementById('zoomFit').click(); await tick();
+    check(wl.__kd.state.view.k <= 0.75, '"התאמה למסך" מראה את כל רוחב התקופה');
+    check(!dl.getElementById('eraNow').hidden && dl.getElementById('eraNow').textContent.length > 2, 'שם התקופה שרואים מוצג מעל העץ');
+  }
+  // רשימת בחירה (במקום select), הצעות לשמות (במקום datalist), וחלונות אמיתיים
+  {
+    const wp = await page({}), dp = wp.document;
+    const P = n => wp.__kd.G.P.find(p => p.name === n);
+    wp.__kd.setFocus(P('דוד').i, true);
+    check(!dp.querySelector('select') && !dp.querySelector('datalist'), 'אין select ואין datalist של הדפדפן');
+    dp.getElementById('editPersonBtn').click();
+    const dlg = dp.getElementById('editDlg');
+    check(dlg.tagName === 'DIALOG' && dlg.open, 'חלון העריכה הוא dialog אמיתי');
+    const pk = dp.getElementById('editRelType'), pb = pk.querySelector('.pick-btn'), pl = pk.querySelector('.pick-list');
+    check(pk.classList.contains('pick') && pl.hidden && pb.getAttribute('aria-expanded') === 'false' && pl.getAttribute('role') === 'listbox', 'רשימת הבחירה סגורה בהתחלה');
+    check(pk.value === 'childOf' || pk.value.length > 0, 'לרשימת הבחירה יש ערך התחלתי: ' + pk.value);
+    const first = pk.value;
+    pb.click();
+    check(!pl.hidden && pb.getAttribute('aria-expanded') === 'true' && pl.children.length >= 5, 'לחיצה פותחת את הרשימה');
+    let changed = 0; pk.addEventListener('change', () => changed++);
+    pb.dispatchEvent(new wp.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    pb.dispatchEvent(new wp.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    check(pl.hidden && pk.value !== first && changed === 1 && pb.textContent.trim().length > 0, 'חץ למטה ו-Enter בוחרים את הפריט הבא ושולחים change');
+    pb.dispatchEvent(new wp.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    pb.dispatchEvent(new wp.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    check(pl.hidden && dlg.open, 'Escape סוגר את הרשימה ולא את החלון');
+    pk.value = 'teacher'; 
+    check(pk.value === 'teacher' && /רבו/.test(pb.textContent) && pl.querySelector('[aria-selected="true"]').textContent === pb.textContent.trim(), 'קביעת ערך מעדכנת את הכפתור ואת הפריט המסומן');
+    pk.value = 'אין ערך כזה';
+    check(pk.value === 'teacher', 'ערך שאינו ברשימה לא מתקבל');
+    // הצעות לשם
+    const inp = dp.getElementById('editRelName'), sg = dp.getElementById('editRelSuggest');
+    inp.value = 'רבי עקיב'; inp.dispatchEvent(new wp.Event('input', { bubbles: true }));
+    check(!sg.hidden && [...sg.children].some(li => /רבי עקיבא/.test(li.textContent)) && inp.getAttribute('aria-expanded') === 'true', 'הקלדה מציעה שמות מהאילן');
+    inp.dispatchEvent(new wp.KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    inp.dispatchEvent(new wp.KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    check(sg.hidden && wp.__kd.G.P.some(p => p.name === inp.value), 'חץ ו-Enter בוחרים שם מההצעות: ' + inp.value);
+    check(dp.getElementById('editRelFem').parentNode.hidden, 'שם קיים: אין צורך לסמן "אישה"');
+    inp.value = 'שם שלא קיים באילן בכלל'; inp.dispatchEvent(new wp.Event('input', { bubbles: true }));
+    check(sg.hidden && !dp.getElementById('editRelFem').parentNode.hidden, 'שם חדש: אין הצעות, ואפשר לסמן "אישה"');
+    // Escape סוגר את החלון, והמיקוד חוזר
+    dlg.dispatchEvent(new wp.Event('cancel', { cancelable: true }));
+    check(!dlg.open, 'Escape (cancel) סוגר את חלון העריכה');
+    dp.getElementById('fixPersonBtn').click();
+    const fd = dp.getElementById('fixDlg');
+    check(fd.tagName === 'DIALOG' && fd.open, 'חלון הדיווח הוא dialog אמיתי');
+    dp.getElementById('fixCancel').click();
+    check(!fd.open, '"ביטול" סוגר את חלון הדיווח');
+    // אילן של דמות נפתח בגודל שאפשר לקרוא בו
+    wp.__kd.setFocus(P('רבי עקיבא').i, true);
+    check(wp.__kd.state.view.k >= 0.75, 'אילן גדול נפתח בגודל קריא: ' + wp.__kd.state.view.k);
+    dp.getElementById('zoomFit').click(); await new Promise(r => setTimeout(r, 400));
+    check(wp.__kd.state.view.k < 0.75, '"התאמה למסך" מקטינה עד שכל האילן נכנס: ' + wp.__kd.state.view.k);
+  }
   console.log((fails ? 'FAILED ' : 'OK ') + passes + ' בדיקות עברו, ' + fails + ' נכשלו');
   process.exit(fails ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
