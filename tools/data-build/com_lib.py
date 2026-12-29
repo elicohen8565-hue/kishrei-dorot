@@ -8,7 +8,7 @@ CM = {
     'רמבן': ('רמב"ן', 'ראשונים על התנ"ך', 6.1), 'דעת זקנים': ('דעת זקנים', 'ראשונים על התנ"ך', 6.15),
     'רלבג': ('רלב"ג', 'ראשונים על התנ"ך', 6.3), 'אברבנאל': ('אברבנאל', 'ראשונים על התנ"ך', 6.6),
     'ספורנו': ('ספורנו', 'ראשונים על התנ"ך', 6.7), 'גור אריה': ('גור אריה', 'אחרונים על התנ"ך', 6.9),
-    'אור החיים': ('אור החיים', 'אחרונים על התנ"ך', 7.9), 'מצודת דוד': ('מצודת דוד', 'אחרונים על התנ"ך', 8.2),
+    'אור החיים': ('אור החיים', 'אחרונים על התנ"ך', 7.9), 'מצודת דוד': ('מצודת דוד', 'אחרונים על התנ"ך', 8.2), 'מצודת ציון': ('מצודת ציון', 'אחרונים על התנ"ך', 8.25),
     'מלבים': ('מלבי"ם', 'אחרונים על התנ"ך', 8.7), 'העמק דבר': ('העמק דבר', 'אחרונים על התנ"ך', 8.8),
 }
 ALT = {'ירמיהו': ['ירמיהו', 'ירמי', 'ירמיה'], 'ישעיהו': ['ישעיהו', 'ישעי', 'ישעיה'], 'תהילים': ['תהילים', 'תהלים']}
@@ -37,7 +37,12 @@ class V:
     def __init__(self, bk, c, v, words):
         self.bk, self.c, self.v, self.words = bk, c, v, words
 ALIASES, REFS, ADDS, MERGES = [], [], [], []
+DROPS, DOUBTS = [], []
 def ALIAS(person, alias, *srcs, note=None): ALIASES.append((person, alias, srcs, note))
 def REF(t, a, b, *srcs, note=None): REFS.append((t, a, b, srcs, note))
 def ADD(t, a, b, *srcs, note=None, flag='x'): ADDS.append((t, a, b, srcs, note, flag))
 def MERGE(keep, drop, *srcs, note=None): MERGES.append((keep, drop, srcs, note))
+
+# כלל המפרשים (30.12): קשר שהמפרשים אומרים שאינו כך יוצא, ומחלוקת בין המפרשים מסומנת בספק
+def DROP(t, a, b, *srcs, note=None): DROPS.append((t, a, b, srcs, note))
+def DOUBT(t, a, b, *srcs, note=None): DOUBTS.append((t, a, b, srcs, note))
