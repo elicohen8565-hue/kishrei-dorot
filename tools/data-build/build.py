@@ -373,6 +373,46 @@ for t, a, b, srcs, note in CL.DROPS:
     k = ekey(t, must(a), must(b)); assert k in E, ('com DROP: no edge', t, a, b)
     for x in srcs: com_ref(x)
     del E[k]; CNOTE.pop(k, None); cm_n['drop'] += 1
+_soft_fail = []
+WOMEN |= getattr(CC, 'FEM30', set())
+for op, args, kw in CL.SOFT:
+    try:
+        if op == 'ADD':
+            t, a, b = args[:3]; srcs = args[3:]; flag = kw.get('flag', 'x'); note = kw.get('note')
+            pa = person('T', INV2.get(a, a), 'תנ"ך') if kw.get('a_new') else must(a)
+            pb = person('T', INV2.get(b, b), 'תנ"ך') if kw.get('b_new') else must(b)
+            refs = [com_ref(x) for x in srcs]
+            k = ekey(t, pa, pb)
+            if k in E and flag == 'd' and 'd' not in E[k]['f']: continue   # קשר שכבר ודאי בעץ: דעה חולקת לא מורידה אותו
+            edge(t, k[1], k[2], flag, refs); cnote(k, note, flag == 'd'); cm_n['add30'] += 1
+        elif op == 'ALIAS':
+            AKA.append((must(args[0]), args[1], [com_ref(x) for x in args[2:]], kw.get('note'))); cm_n['alias30'] += 1
+        elif op in ('DROP', 'DOUBT'):
+            t, a, b = args[:3]; k = ekey(t, must(a), must(b))
+            if k not in E: raise KeyError('no edge')
+            refs = [com_ref(x) for x in args[3:]]
+            if op == 'DROP': del E[k]; CNOTE.pop(k, None)
+            else:
+                for r in refs: E[k]['r'][(r[0], r[1], r[3])] = r
+                E[k]['n'] = len(E[k]['r']); E[k]['f'].add('d'); CNOTE[k] = 'נשאר בספק: ' + kw['note']
+            cm_n[op.lower() + '30'] += 1
+        elif op == 'MERGE':
+            pk, pd = must(args[0]), must(args[1]); srcs = args[2:]
+            for k in list(E):
+                e = E[k]
+                if pd not in (e['a'], e['b']): continue
+                del E[k]
+                a2 = pk if e['a'] == pd else e['a']; b2 = pk if e['b'] == pd else e['b']
+                if a2 == b2: continue
+                k2 = ekey(e['t'], a2, b2)
+                if k2 in E: E[k2]['r'].update(e['r']); E[k2]['f'] |= e['f']; E[k2]['n'] = len(E[k2]['r'])
+                else: e['a'], e['b'] = k2[1], k2[2]; E[k2] = e
+                if k in CNOTE: CNOTE[k2] = CNOTE.pop(k)
+            AKA.append((pk, re.sub(r' \(.*\)$', '', P[pd]['n']), [com_ref(x) for x in srcs], kw.get('note'))); cm_n['merge30'] += 1
+    except (AssertionError, KeyError) as ex:
+        _soft_fail.append((op, args[:3], str(ex)[:120]))
+open('/tmp/soft_fail.txt', 'w', encoding='utf-8').write('\n'.join(map(str, _soft_fail)))
+print('commentators round 30.12 failed:', len(_soft_fail))
 print('commentators:', dict(cm_n))
 # אחים: בני אותו הורה בתנ"ך. המקור הוא הפסוקים שמהם ידוע ההורה של כל אחד.
 kids_of = collections.defaultdict(dict)

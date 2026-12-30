@@ -46,3 +46,6 @@ def MERGE(keep, drop, *srcs, note=None): MERGES.append((keep, drop, srcs, note))
 # כלל המפרשים (30.12): קשר שהמפרשים אומרים שאינו כך יוצא, ומחלוקת בין המפרשים מסומנת בספק
 def DROP(t, a, b, *srcs, note=None): DROPS.append((t, a, b, srcs, note))
 def DOUBT(t, a, b, *srcs, note=None): DOUBTS.append((t, a, b, srcs, note))
+# סבב המפרשים על כל התנ"ך (30.12): אותן פעולות, אבל דמות שלא נמצאה בעץ נרשמת ביומן ולא עוצרת את הבנייה
+SOFT = []
+def SOFT_OP(op, *args, **kw): SOFT.append((op, args, kw))
