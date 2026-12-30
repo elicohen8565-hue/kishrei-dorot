@@ -619,12 +619,12 @@ async function page(opts) {
   check(d.body.classList.contains('mode-list') && d.querySelector('#lvBody .is-flash'), 'חיפוש בתוך סדר הדורות מראה את מקומו ברשימה');
   d.querySelector('[data-mode=person]').click();
   // 1.4.109: מדד אמינות ו"רק מה שכתוב במפורש"
-  const qy = d.getElementById('q'); qy.value = 'רבה בר רב הונא'; qy.dispatchEvent(new w.Event('input')); qy.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' }));
-  check(d.getElementById('focusName').textContent.indexOf('רבה בר רב הונא') === 0 && /לפי צורת השם/.test(d.querySelector('#focusFacts .trust').textContent), 'מדד אמינות בכרטיס: קשר לפי צורת השם');
+  const qy = d.getElementById('q'); qy.value = 'רבא בריה דרבה בר רב הונא'; qy.dispatchEvent(new w.Event('input')); qy.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter' }));
+  check(d.getElementById('focusName').textContent.indexOf('רבא בריה דרבה בר רב הונא') === 0 && /לפי צורת השם/.test(d.querySelector('#focusFacts .trust').textContent), 'מדד אמינות בכרטיס: קשר לפי צורת השם');
   const hasNode = n => Array.from(d.querySelectorAll('#nodes .node')).some(g => g.textContent.indexOf(n) >= 0);
-  check(hasNode('רב הונא'), 'לפני הסינון: אביו רב הונא באילן');
+  check(hasNode('רבה בר רב הונא'), 'לפני הסינון: אביו רבה בר רב הונא באילן');
   d.querySelector('[data-filter=strict]').click();
-  check(d.querySelector('[data-filter=strict]').getAttribute('aria-pressed') === 'true' && !Array.from(d.querySelectorAll('#nodes .node')).some(g => /^רב הונא/.test(g.textContent.trim())), 'רק מה שכתוב במפורש: הקשר לפי צורת השם מוסתר');
+  check(d.querySelector('[data-filter=strict]').getAttribute('aria-pressed') === 'true' && !Array.from(d.querySelectorAll('#nodes .node')).some(g => /^רבה בר רב הונא/.test(g.textContent.trim())), 'רק מה שכתוב במפורש: הקשר לפי צורת השם מוסתר');
   d.querySelector('[data-filter=strict]').click();
   check(KG.strictOk({ f: 'x' }) && KG.strictOk({ f: 'h' }) && !KG.strictOk({ f: 'n' }) && !KG.strictOk({ f: 'xd' }) && KG.strictOk({ f: 'nx' }) && !KG.strictOk({ f: 's' }), 'מה נחשב "כתוב במפורש"');
   // 1.4.3: דמויות מהמפתח של סדר הדורות
@@ -701,6 +701,15 @@ async function page(opts) {
     check(!DATA.persons.some((p, i) => p[0].includes(' (אביו של ') && !deg.get(i)), 'אין אב מצורת השם בלי שום קשר');
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
+  }
+  // 1.5.14: ראשונים נוספים על הש"ס (ריטב"א, רשב"ם, יד רמה, רבנו ניסים גאון, תוספות הרא"ש, מאירי)
+  {
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    check(!!fE('רש"י', 'רשב"ם', 1) && !!fE('רבנו מאיר (חתן רש"י)', 'רשב"ם', 1), 'הרשב"ם: "כך שמעתי מרבינו זקני", "כך שמעתי מאבא מרי"');
+    check(!!fE('אחות רבי חייא מאמו (אם רב)', 'רב', 0), 'אם רב, אחות רבי חייא מאמו (יד רמה סנהדרין)');
+    check(!!fE('דוד', 'יואב', 1), 'יואב תלמידו של דוד (ריטב"א יומא)');
+    check(!G.P.some(p => p.name === 'רב נחמן (בנו של רבי יעקב)'), 'רב נחמן סתם הוא רב נחמן בר יעקב (ריטב"א): אוחדו');
+    check(!!fE('בת אלישע בן אבויה (אם רבי יעקב)', 'רבי יעקב', 0), 'רבי יעקב בר ברתיה דאחר (רבנו ניסים גאון)');
   }
   // 1.5.13: מדרש רבה ומפרשיו (מתנות כהונה, עץ יוסף, מהרז"ו), הגר"א ומאיר עין על סדר עולם
   {
