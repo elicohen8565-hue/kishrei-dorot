@@ -870,6 +870,16 @@ IDS = [  # (דמות, שם נוסף, לשון סדר הדורות, הערה)
 for who, alias, q, note in IDS:
     h = AV.find('SH', q); assert h, ('aka quote', q)
     n_aka += add_aka(one_pid(who, 'T'), alias, [sh_ref(h[0])], note)
+# שמות נוספים מרש"י על הש"ס (כלל המפרשים, 30.12)
+def git_ref(rel, quote, note=None):
+    src = AV.GITKEY[rel]; h = AV.find(src, quote); assert len(h) == 1, ('git aka quote', quote)
+    return ((ACH_ORDER[src], 0, h[0], 0), book_id(*AV.SRC[src][:3]), AV.place(src, h[0]), '#' + str(h[0]), note)
+_RB = 'אוצריא/תלמוד בבלי/ראשונים/רשי/'
+for who, alias, refs in [
+    ('אבוה דשמואל', 'אבא בר אבא', [(_RB + 'סדר קדשים/רשי על חולין.txt', 'אבא בר אבא - אבוה דשמואל הוה וחסיד גדול היה'), (_RB + 'סדר נשים/רשי על קידושין.txt', 'אבא בר אבא - אבוה דשמואל הוה')]),
+    ('רבי זירא', 'רב זירא', [(_RB + 'סדר נשים/רשי על כתובות.txt', 'הוא רבי זירא הוא רב זירא אלא בבבל מקמי דסליק לארעא דישראל')]),
+]:
+    n_aka += add_aka(one_pid(who), alias, [git_ref(r, q) for r, q in refs])
 # שמות ירושלמי בלי אל"ף שאוחדו: שם נוסף עם מקור הכלל בסדר הדורות
 _hb = AV.find('SH', 'שדרך הירושלמי להשמיט האל"ף'); assert _hb
 for _old, _new in [('רבי בא בר זבדא', 'רבי אבא בר זבדא'), ('רבי שמעון בר בא', 'רבי שמעון בר אבא'), ('רבי חייא בר בא', 'רבי חייא בר אבא')]:
@@ -915,6 +925,21 @@ _h = AV.find(_src, 'ואלעאי תלמידו של רבי אליעזר לפיכ�
 _pa = [k for k, v in P.items() if v['n'] == 'רבי אליעזר' and k in inE]; _pb = [k for k, v in P.items() if v['n'] == 'רבי אילעאי (אביו של רבי יהודה ברבי אלעאי)']
 assert len(_pa) == 1 and len(_pb) == 1, (_pa, _pb)
 edge('teacher', _pa[0], _pb[0], 'x', [((ACH_ORDER[_src], 0, _h[0], 0), book_id(*AV.SRC[_src][:3]), AV.place(_src, _h[0]), '#' + str(_h[0]), None)])
+# רבה בר חנה ורבה בר בר חנה (כלל המפרשים, 30.12): תוספות סנהדרין ה. "רבה בר חנה - גרסינן... והכא משמע דבן אחיו של ר' חייא היה...
+# אבל רבה ב"ב חנה דבכולי הש"ס... בן בנו של חנה", ורש"י שם "וחנה - אבוה דרבה". בסדר הדורות: "רב חנא אבוה דרבה בר בר חנא אחיו של ר' חייא"
+_RS = 'אוצריא/תלמוד בבלי/ראשונים/רשי/סדר נזיקין/רשי על סנהדרין.txt'; _TS = 'אוצריא/תלמוד בבלי/ראשונים/תוספות/סדר נזיקין/תוספות על סנהדרין.txt'
+_live = {x for e in E.values() for x in (e['a'], e['b'])}
+_chana = [k for k, v in P.items() if v['n'] == 'רב חנא (אבוה דרבה בר בר חנא)' and k in _live]; _chiya = [k for k, v in P.items() if v['n'] == 'רבי חייא' and k in _live]
+_rbbc = [k for k, v in P.items() if v['n'] == 'רבה בר בר חנה' and k in _live]
+assert len(_chana) == 1 and len(_chiya) == 1 and len(_rbbc) == 1, (_chana, _chiya, _rbbc)
+_rbc = person('R', 'רבה בר חנה (בן אחי רבי חייא)', P[_rbbc[0]]['era'])
+edge('parent', _chana[0], _rbc, 'x', [git_ref(_RS, 'וחנה - אבוה דרבה', 'רש"י: חנה אחי רבי חייא הוא אביו של רבה בר חנה')])
+edge('uncle', _chiya[0], _rbc, 'x', [git_ref(_TS, "והכא משמע דבן אחיו של ר' חייא היה")])
+_nt = 'תוספות (סנהדרין ה.): בן אחיו של רבי חייא הוא רבה בר חנה, ו"רבה ב"ב חנה דבכולי הש"ס... בן בנו של חנה". סדר הדורות: "רב חנא אבוה דרבה בר בר חנא אחיו של ר\' חייא"'
+for _k, _e in E.items():
+    if _e['b'] == _rbbc[0] and ((_e['t'] == 'parent' and _e['a'] == _chana[0]) or (_e['t'] == 'uncle' and _e['a'] == _chiya[0])):
+        _e['f'].add('d'); NOTE[_k] = 'נשאר בספק: ' + _nt
+        _r = git_ref(_TS, 'אבל רבה ב"ב חנה דבכולי הש"ס היה בימי ר\' יוחנן ובן בנו של חנה'); _e['r'][(_r[0], _r[1], _r[3])] = _r; _e['n'] = len(_e['r'])
 # ---------- output ----------
 # קשר אחים או בני זוג שנמצא בשני מקורות בשני הכיוונים: קשר אחד עם כל המקורות
 for k in [k for k in list(E) if k[0] in ('sibling', 'spouse')]:
