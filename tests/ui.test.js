@@ -609,7 +609,7 @@ async function page(opts) {
   const lf = d.getElementById('lvFilter'); lf.value = 'רבי עקיבא'; lf.dispatchEvent(new w.Event('input'));
   await new Promise(r => setTimeout(r, 200));
   const vis = lvRows().filter(b => !b.parentNode.hidden);
-  check(vis.length > 0 && vis.length < 20 && vis.some(b => G.P[+b.getAttribute('data-p')].name === 'רבי עקיבא'), 'סדר הדורות: סינון לפי שם');
+  check(vis.length > 0 && vis.length < 60 && vis.some(b => G.P[+b.getAttribute('data-p')].name === 'רבי עקיבא'), 'סדר הדורות: סינון לפי שם');
   lf.value = ''; lf.dispatchEvent(new w.Event('input')); await new Promise(r => setTimeout(r, 200));
   const rowAk = lvRows()[lvIdx('רבי עקיבא')]; rowAk.click();
   check(!d.body.classList.contains('mode-list') && d.getElementById('focusName').textContent === 'רבי עקיבא', 'סדר הדורות: לחיצה על שם פותחת את האילן שלו');
@@ -701,6 +701,15 @@ async function page(opts) {
     check(!DATA.persons.some((p, i) => p[0].includes(' (אביו של ') && !deg.get(i)), 'אין אב מצורת השם בלי שום קשר');
     check(!DATA.year.some(([i]) => DATA.persons[i][0].includes(' (אביו של ')), 'לאב מצורת השם אין את שנת בנו');
     check(DATA.edges.some(e => e[0] === 4 && DATA.persons[e[2]][0] === 'רבנו גרשון (חתן הרמב"ן)' && e[3].includes('d')), 'חותנו של אבי הרלב"ג מסומן בספק');
+  }
+  // 1.5.20: עוד שו"ת אחרונים (אבני נזר, כתב סופר, מהר"ם שיק, משיב דבר, דברי חיים, מחנה חיים, רבי עקיבא איגר, אחיעזר ועוד)
+  {
+    const fE = (a, b, t) => G.E.find(e => e.t === t && G.P[e.a].name === a && G.P[e.b].name === b);
+    check(!!fE('רבי משה גינז (אבי רבי עקיבא איגר)', 'רבי עקיבא איגר', 0), 'אביו של רבי עקיבא איגר');
+    check(!!fE('הרבנית שרל (בת רבי עקיבא איגר, אשת החתם סופר)', 'הכתב סופר (רבי אברהם שמואל בנימין סופר)', 0), 'הכתב סופר נכד רבי עקיבא איגר דרך אמו');
+    check(!!fE('רבי מנחם מענדל מקוצק', 'האבני נזר (רבי אברהם בורנשטיין)', 4), 'הקוצקער חמיו של האבני נזר');
+    check(G.E.filter(e => e.t === 0 && G.P[e.b].name === 'רבי יונה (בן רבי שלמה בן הרמב"ן)').length === 2, 'לנכד הרמב"ן אב אחד ואם אחת');
+    check(!G.P.some(p => p.name === 'רבי חיים הלוי (חתן הנצי"ב)'), 'רבי חיים מבריסק לא נרשם כחתן הנצי"ב');
   }
   // 1.5.19: מפרשי התנ"ך (רש"י, רד"ק, רלב"ג, מצודות, מלבי"ם, אברבנאל, אבן עזרא, רמב"ן, אור החיים ועוד)
   {
